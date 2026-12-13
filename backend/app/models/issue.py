@@ -110,6 +110,7 @@ class CivicIssueResponse(CivicIssueBase):
     latest_update: Optional[str] = None
     official_response: Optional[str] = None
     simplified_response: Optional[str] = None
+    ai_summary: Optional[str] = None
     corroboration_level: Optional[str] = "low"
     accident_reports_count: Optional[int] = 0
     injuries_count: Optional[int] = 0
@@ -180,6 +181,7 @@ class SimilaritySearchResponse(BaseModel):
 
 class CreateIssueWithComplaintRequest(BaseModel):
     citizen_id: str
+    title: Optional[str] = None
     original_text: str
     normalized_text: Optional[str] = None
     language: Optional[str] = "English"

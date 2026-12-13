@@ -79,6 +79,18 @@ export const Step5FinalReview: React.FC<Step5FinalReviewProps> = ({
           <Badge type="priority" value={analysis.suggested_priority} />
         </div>
 
+        {/* AI-Summarized Description */}
+        {analysis.normalized_text && (
+          <div>
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#0f766e', textTransform: 'uppercase' }}>
+              AI-Summarized Description
+            </span>
+            <p style={{ fontSize: '0.925rem', color: '#134e4a', lineHeight: 1.5, marginTop: '4px', backgroundColor: '#f0fdfa', border: '1px solid #99f6e4', padding: '10px 12px', borderRadius: 'var(--radius-md)' }}>
+              {analysis.normalized_text}
+            </p>
+          </div>
+        )}
+
         {/* Original Description */}
         <div>
           <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>

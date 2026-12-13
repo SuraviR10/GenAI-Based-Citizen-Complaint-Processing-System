@@ -172,7 +172,7 @@ export const ReportProblemPage: React.FC = () => {
         citizen_id: citizenId,
         civic_issue_id: issueId,
         original_text: description,
-        normalized_text: analysisResult?.problem_title || description,
+        normalized_text: analysisResult?.normalized_text || description,
         language: inputLang,
         category: analysisResult?.category,
         area,
@@ -208,8 +208,9 @@ export const ReportProblemPage: React.FC = () => {
     try {
       const res = await api.createIssueWithComplaint({
         citizen_id: citizenId,
+        title: analysisResult?.problem_title,
         original_text: description,
-        normalized_text: analysisResult?.problem_title || description,
+        normalized_text: analysisResult?.normalized_text || description,
         language: inputLang,
         category: analysisResult?.category || 'Roads & Footpaths',
         area,

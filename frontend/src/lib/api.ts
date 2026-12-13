@@ -124,12 +124,14 @@ class ApiClient {
       const text = textClean.toLowerCase();
 
       // ── NON-CIVIC PATTERN DETECTION ──
-      const nonCivicPatterns = [
+      const greetingPatterns = [
         /^(hi|hello|hey|test|testing|asdf|qwerty|zzz|aaa|bbb|yo|sup|hola)\b/,
+        /\b(how are you|who are you|what is your name|tell me a joke|sing a song|good morning|good evening)\b/
+      ];
+      const nonCivicPatterns = [
         /\b(girlfriend|boyfriend|love story|breakup|dating|marry|husband|wife|divorce|crush)\b/,
         /\b(homework|essay on|write code|python script|solve this math|2\+2|calculate|exam|algebra)\b/,
         /\b(restaurant food|ordered pizza|burger|zomato|swiggy|uber eats|movie review|cricket score|buy bitcoin|crypto|stock market|soup was cold)\b/,
-        /\b(how are you|who are you|what is your name|tell me a joke|sing a song|good morning|good evening)\b/,
         /\b(iphone|android|smartphone|phone screen|display screen|screen cracked|screen replacement|cracked screen|mobile charger|charger|wifi router|pc gaming|playstation|xbox|netflix|youtube channel|laptop)\b/,
         /\b(buy car|sell bike|flipkart delivery|amazon parcel|courier delay|shoes|clothes|online delivery|shopping|delivery order)\b/,
         /\b(weather forecast|recipe|cook|bake|restaurant|hotel booking|flight ticket|train ticket|movie ticket)\b/,
@@ -139,6 +141,7 @@ class ApiClient {
         /(पिज़्ज़ा|ऑर्डर|होटल|ज़ोमैटो|स्वीगी|मोबाइल|लैपटॉप|चार्जर|स्क्रीन|फोन|सिनेमा|गाना|नमस्ते|कैसे हो|क्रिकेट|शॉपिंग|डिलीवर)/
       ];
       const isPatternMatch = nonCivicPatterns.some(pat => pat.test(text));
+      const isGreetingOnly = greetingPatterns.some(pat => pat.test(text));
 
       // ── GIBBERISH & REPETITION CHECKS ──
       const cleanedAlpha = text.replace(/[^a-zA-Z]/g, '');
@@ -172,7 +175,7 @@ class ApiClient {
       const hasCivicTerm = civicKeywords.some(kw => text.includes(kw));
 
       // ── REJECTION DECISION ──
-      if (isTooShort || isRepetitive || isGibberish || isPatternMatch || !hasCivicTerm) {
+      if (isTooShort || isRepetitive || isGibberish || isPatternMatch || !hasCivicTerm || (isGreetingOnly && !hasCivicTerm)) {
         // Detect language for localized rejection message
         let detectedLang = data.language || 'English';
         if (/[\u0C80-\u0CFF]/.test(textClean)) detectedLang = 'Kannada';
@@ -240,11 +243,15 @@ class ApiClient {
 
       const words = data.original_text.split(/\s+/).slice(0, 8).join(' ');
       const title = `${category} - ${data.area || data.landmark || 'Mysuru'} (${words.length > 30 ? words.substring(0, 30) + '...' : words})`;
+      const locText = data.landmark && data.area ? `near ${data.landmark}, ${data.area}` : (data.area ? `in ${data.area}` : 'in the reported area');
+      const trimmedWords = data.original_text.trim().split(/\s+/);
+      const snippet = trimmedWords.length > 18 ? `${trimmedWords.slice(0, 18).join(' ')}...` : data.original_text.trim();
+      const summarizedText = `${category} issue ${locText}: ${snippet.replace(/\.+$/, '')}.${hasAccident ? ' Safety hazard / accident risk reported.' : ''}`;
 
       return {
         category,
         problem_title: title,
-        normalized_text: data.original_text,
+        normalized_text: summarizedText,
         detected_language: data.language || 'English',
         area: data.area || 'Mysuru',
         landmark: data.landmark || null,
@@ -547,11 +554,18 @@ class ApiClient {
       }
 
       const accidentsCount = complaints.filter((c: any) => c.accident_reported).length;
+      const firstOrig = (complaints[0]?.original_text || '').trim();
+      const firstNorm = (complaints[0]?.normalized_text || '').trim();
+      const rawDesc = (iss.description || '').trim();
+      const aiSummary = (rawDesc && rawDesc !== firstOrig)
+        ? rawDesc
+        : (firstNorm && firstNorm !== firstOrig && firstNorm !== (iss.title || '').trim() ? firstNorm : rawDesc);
 
       return {
         id: iss.id,
         title: iss.title,
         description: iss.description,
+        ai_summary: aiSummary || null,
         category: iss.category,
         area: iss.area,
         landmark: iss.landmark || null,
@@ -767,6 +781,7 @@ class ApiClient {
 
   async createIssueWithComplaint(data: {
     citizen_id: string;
+    title?: string;
     original_text: string;
     normalized_text?: string;
     language?: string;
@@ -807,11 +822,16 @@ class ApiClient {
 
       const dur = normalizeDuration(data.duration);
 
+      const issueTitle = data.title || data.normalized_text || `${data.category} at ${data.area}`;
+      const summarizedDesc = (data.normalized_text && data.normalized_text.trim() !== issueTitle.trim())
+        ? data.normalized_text
+        : data.original_text;
+
       // Insert Issue
       const { error: issErr } = await supabase.from('civic_issues').insert({
         id: issueId,
-        title: data.normalized_text || `${data.category} at ${data.area}`,
-        description: data.original_text,
+        title: issueTitle,
+        description: summarizedDesc,
         category: data.category,
         area: data.area,
         landmark: data.landmark || null,
@@ -871,7 +891,7 @@ class ApiClient {
         success: true,
         issue_id: issueId,
         complaint_id: complaintId,
-        title: data.normalized_text || `${data.category} at ${data.area}`,
+        title: issueTitle,
         status: 'reported',
         message: 'Issue successfully registered and stored in cloud.'
       };

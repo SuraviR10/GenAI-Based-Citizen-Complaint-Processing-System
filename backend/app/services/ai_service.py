@@ -116,13 +116,15 @@ class AIService:
         text_clean = (req.original_text or "").strip()
         text_lower = text_clean.lower()
 
-        # Non-civic pattern detection
-        non_civic_patterns = [
+        # Non-civic pattern detection (hard out-of-scope vs greeting-only)
+        greeting_patterns = [
             r"^(hi|hello|hey|test|testing|asdf|qwerty|zzz|aaa|bbb|yo|sup|hola)\b",
+            r"\b(how are you|who are you|what is your name|tell me a joke|sing a song|good morning|good evening)\b"
+        ]
+        non_civic_patterns = [
             r"\b(girlfriend|boyfriend|love story|breakup|dating|marry|husband|wife|divorce|crush)\b",
             r"\b(homework|essay on|write code|python script|solve this math|2\+2|calculate|exam|algebra)\b",
             r"\b(restaurant food|ordered pizza|burger|zomato|swiggy|uber eats|movie review|cricket score|buy bitcoin|crypto|stock market|soup was cold)\b",
-            r"\b(how are you|who are you|what is your name|tell me a joke|sing a song|good morning|good evening)\b",
             r"\b(iphone|android|smartphone|phone screen|display screen|screen cracked|screen replacement|cracked screen|mobile charger|charger|wifi router|pc gaming|playstation|xbox|netflix|youtube channel|laptop)\b",
             r"\b(buy car|sell bike|flipkart delivery|amazon parcel|courier delay|shoes|clothes|online delivery|shopping|delivery order)\b",
             r"(ಪಿಜ್ಜಾ|ಆರ್ಡರ್|ಹೋಟೆಲ್|ಜೊಮ್ಯಾಟೊ|ಸ್ವಿಗ್ಗಿ|ಮೊಬೈಲ್|ಲ್ಯಾಪ್‌ಟಾಪ್|ಚಾರ್ಜರ್|ಸ್ಕ್ರೀನ್|ಫೋನ್|ಸಿನಿಮಾ|ಹಾಡು|ಹಲೋ|ಹೇಗಿದ್ದೀರಾ)",
@@ -138,6 +140,7 @@ class AIService:
             re.search(r"[bcdfghjklmnpqrstvwxyz]{6,}", text_lower) # e.g. dsfghjkl
         ))
         is_pattern_match = any(re.search(pat, text_lower) for pat in non_civic_patterns)
+        is_greeting_only = any(re.search(pat, text_lower) for pat in greeting_patterns)
 
         # Check for positive civic keywords in English, transliterated, Kannada and Hindi
         civic_keywords = [
@@ -162,8 +165,8 @@ class AIService:
         elif any('\u0900' <= c <= '\u097f' for c in text_clean):
             detected_language = "Hindi"
 
-        # Check for non-civic input rejection
-        if (is_too_short or is_repetitive or is_gibberish or is_pattern_match or not has_civic_term):
+        # Check for non-civic input rejection (greetings alone reject only if no civic term is present)
+        if (is_too_short or is_repetitive or is_gibberish or is_pattern_match or not has_civic_term or (is_greeting_only and not has_civic_term)):
             rejection_msg = (
                 "This does not appear to be a civic or municipal infrastructure issue. "
                 "CivicConnect AI is dedicated to public problems such as damaged roads, broken streetlights, sewage leaks, "
@@ -241,12 +244,21 @@ class AIService:
         elif req.area:
             problem_title += f" in {req.area}"
 
+        # Build concise normalized summary for long/informal descriptions
+        loc_part = f"near {req.landmark}, {req.area}" if req.landmark and req.area else (f"in {req.area}" if req.area else "in the reported area")
+        safety_part = " Safety hazard / accident risk reported." if has_safety else ""
+        if len(text_clean) > 120:
+            snippet = " ".join(text_clean.split()[:18]).rstrip(".,;")
+            normalized_summary = f"{category} issue {loc_part}: {snippet}...{safety_part}"
+        else:
+            normalized_summary = f"{category} issue {loc_part}: {text_clean.rstrip('.')}.{safety_part}"
+
         return ComplaintAnalysisResponse(
             is_civic_issue=True,
             rejection_reason=None,
             category=category,
             problem_title=problem_title,
-            normalized_text=text_clean,
+            normalized_text=normalized_summary,
             detected_language=detected_language,
             area=req.area or "Gokulam",
             landmark=req.landmark,

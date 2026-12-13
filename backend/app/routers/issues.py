@@ -97,6 +97,11 @@ async def create_issue_with_complaint(
             detail=analysis.rejection_reason or "This is not the right place to complain about this. CivicConnect AI is dedicated to public and municipal infrastructure problems."
         )
 
+    if not req.title:
+        req.title = analysis.problem_title
+    if not req.normalized_text or req.normalized_text.strip() == req.original_text.strip():
+        req.normalized_text = analysis.normalized_text
+
     try:
         return supabase_service.create_issue_with_complaint(req)
     except HTTPException:

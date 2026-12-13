@@ -36,6 +36,7 @@ from app.models.profile import ProfileResponse, ProfileUpdate
 from app.services.priority_service import priority_engine, PriorityInput
 from app.services.corroboration_service import corroboration_engine, CorroborationInput
 from app.services.ai_service import ai_service
+from app.models.ai import CivicConsolidationRequest
 
 logger = logging.getLogger("civicconnect.supabase_service")
 
@@ -368,6 +369,99 @@ class SupabaseService:
         except Exception as e:
             logger.warning(f"Could not auto-ensure citizen profile for {citizen_id}: {e}")
 
+    def _summarize_issue_description(
+        self,
+        title: str,
+        category: str,
+        area: str,
+        complaint_texts: List[str],
+        accidents_count: int = 0,
+        injuries_count: int = 0,
+        supporters_count: int = 1,
+        normalized_hint: Optional[str] = None,
+        original_hint: Optional[str] = None
+    ) -> str:
+        """Produces a concise AI-summarized description from one or more citizen complaints."""
+        if (
+            len(complaint_texts) <= 1
+            and normalized_hint
+            and normalized_hint.strip()
+            and normalized_hint.strip() != (original_hint or "").strip()
+            and normalized_hint.strip() != title.strip()
+        ):
+            return normalized_hint.strip()
+
+        clean_texts = [t.strip() for t in complaint_texts if t and t.strip()]
+        if not clean_texts:
+            return original_hint or title
+
+        try:
+            res = ai_service.consolidate_issue_summary(CivicConsolidationRequest(
+                issue_title=title,
+                category=category,
+                area=area or "Local Area",
+                complaint_texts=clean_texts,
+                accidents_count=accidents_count,
+                injuries_count=injuries_count,
+                supporters_count=supporters_count
+            ))
+            if res.executive_summary and res.executive_summary.strip():
+                return res.executive_summary.strip()
+        except Exception as e:
+            logger.warning(f"Issue summary generation failed: {e}")
+
+        return normalized_hint or clean_texts[0]
+
+    def _refresh_consolidated_issue_summary(self, issue_id: str) -> Optional[str]:
+        """Re-synthesizes and persists the issue description when multiple complaints are linked."""
+        if settings.is_supabase_configured:
+            try:
+                supabase = get_supabase()
+                iss_res = supabase.table("civic_issues").select("id, title, category, area").eq("id", issue_id).execute()
+                if iss_res.data:
+                    iss = iss_res.data[0]
+                    cmp_res = supabase.table("complaints").select("original_text, accident_reported, injuries_count").eq("civic_issue_id", issue_id).execute()
+                    sup_res = supabase.table("issue_support").select("id").eq("issue_id", issue_id).execute()
+                    cmps = cmp_res.data or []
+                    texts = [c.get("original_text", "") for c in cmps if c.get("original_text")]
+                    if texts:
+                        summary = self._summarize_issue_description(
+                            title=iss.get("title", "Civic Issue"),
+                            category=iss.get("category", "Other Civic Issue"),
+                            area=iss.get("area", "Local Area"),
+                            complaint_texts=texts,
+                            accidents_count=sum(1 for c in cmps if c.get("accident_reported")),
+                            injuries_count=sum(c.get("injuries_count", 0) or 0 for c in cmps),
+                            supporters_count=max(1, len(sup_res.data or []))
+                        )
+                        supabase.table("civic_issues").update({
+                            "description": summary,
+                            "updated_at": datetime.now(timezone.utc).isoformat()
+                        }).eq("id", issue_id).execute()
+                        return summary
+            except Exception as e:
+                logger.warning(f"Could not refresh Supabase consolidated summary for {issue_id}: {e}")
+
+        iss_mem = self._memory_issues.get(issue_id)
+        if iss_mem:
+            cmps = [c for c in self._memory_complaints.values() if c.get("civic_issue_id") == issue_id]
+            texts = [c.get("original_text", "") for c in cmps if c.get("original_text")]
+            if texts:
+                sup_count = sum(1 for i, _ in self._memory_support if i == issue_id)
+                summary = self._summarize_issue_description(
+                    title=iss_mem.get("title", "Civic Issue"),
+                    category=iss_mem.get("category", "Other Civic Issue"),
+                    area=iss_mem.get("area", "Local Area"),
+                    complaint_texts=texts,
+                    accidents_count=sum(1 for c in cmps if c.get("accident_reported")),
+                    injuries_count=sum(c.get("injuries_count", 0) or 0 for c in cmps),
+                    supporters_count=max(1, sup_count)
+                )
+                iss_mem["description"] = summary
+                iss_mem["updated_at"] = datetime.now(timezone.utc).isoformat()
+                return summary
+        return None
+
     def create_issue_with_complaint(self, req: CreateIssueWithComplaintRequest) -> CreateIssueResponse:
         """
         Transactionally creates a new Civic Issue, the linked Complaint,
@@ -386,6 +480,19 @@ class SupabaseService:
             duration=req.duration or "not_sure"
         ))
 
+        issue_title = req.title or req.normalized_text or f"{req.category} reported in {req.area}"
+        summarized_description = self._summarize_issue_description(
+            title=issue_title,
+            category=req.category,
+            area=req.area or "Gokulam",
+            complaint_texts=[req.original_text],
+            accidents_count=1 if req.accident_reported else 0,
+            injuries_count=req.injuries_count or 0,
+            supporters_count=1,
+            normalized_hint=req.normalized_text,
+            original_hint=req.original_text
+        )
+
         if settings.is_supabase_configured:
             try:
                 supabase = get_supabase()
@@ -396,8 +503,8 @@ class SupabaseService:
 
                 # 1. Insert Civic Issue
                 issue_payload = {
-                    "title": req.normalized_text or f"{req.category} reported in {req.area}",
-                    "description": req.original_text,
+                    "title": issue_title,
+                    "description": summarized_description,
                     "category": req.category,
                     "area": req.area or "Gokulam",
                     "landmark": req.landmark,
@@ -420,7 +527,7 @@ class SupabaseService:
                     "citizen_id": valid_citizen_id,
                     "civic_issue_id": issue_id,
                     "original_text": req.original_text,
-                    "normalized_text": req.normalized_text,
+                    "normalized_text": summarized_description,
                     "language": req.language or "English",
                     "category": req.category,
                     "area": req.area or "Gokulam",
@@ -500,12 +607,12 @@ class SupabaseService:
         issue_id = str(uuid.uuid4())
         complaint_id = str(uuid.uuid4())
         now = datetime.now(timezone.utc).isoformat()
-        title = req.normalized_text or f"{req.category} reported in {req.area}"
+        title = issue_title
 
         new_issue = {
             "id": issue_id,
             "title": title,
-            "description": req.original_text,
+            "description": summarized_description,
             "category": req.category,
             "area": req.area,
             "landmark": req.landmark,
@@ -524,7 +631,7 @@ class SupabaseService:
             "citizen_id": req.citizen_id,
             "civic_issue_id": issue_id,
             "original_text": req.original_text,
-            "normalized_text": req.normalized_text,
+            "normalized_text": summarized_description,
             "language": req.language or "English",
             "category": req.category,
             "area": req.area,
@@ -634,8 +741,9 @@ class SupabaseService:
                         except Exception as e:
                             logger.warning(f"Error attaching evidence: {e}")
 
-                # Recalculate priority
+                # Recalculate priority & refresh consolidated AI summary
                 self._recalculate_priority(req.civic_issue_id)
+                self._refresh_consolidated_issue_summary(req.civic_issue_id)
 
                 try:
                     supabase.table("notifications").insert({
@@ -695,8 +803,9 @@ class SupabaseService:
                     "created_at": now
                 })
 
-        # Recalculate priority for the consolidated issue
+        # Recalculate priority & refresh consolidated AI summary for the issue
         self._recalculate_priority(req.civic_issue_id)
+        self._refresh_consolidated_issue_summary(req.civic_issue_id)
 
         if req.citizen_id not in self._memory_notifications:
             self._memory_notifications[req.citizen_id] = []
@@ -1102,7 +1211,7 @@ class SupabaseService:
                     support_count = len(sup_res.data)
                     has_supported = any(r.get("citizen_id") == valid_citizen_id for r in sup_res.data) if valid_citizen_id else False
 
-                    cmp_res = supabase.table("complaints").select("id, accident_reported, duration").eq("civic_issue_id", valid_issue_id).execute()
+                    cmp_res = supabase.table("complaints").select("id, original_text, normalized_text, accident_reported, duration, injuries_count").eq("civic_issue_id", valid_issue_id).execute()
                     complaints_count = len(cmp_res.data)
                     accidents_tally = sum(1 for c in cmp_res.data if c.get("accident_reported"))
 
@@ -1117,6 +1226,28 @@ class SupabaseService:
 
                     official_resp = responses[0].get("official_response") if responses else None
                     simplified_resp = responses[0].get("simplified_response") if responses else None
+
+                    # Derive AI summary of citizen reports (distinct from corporation's simplified_response)
+                    raw_desc = (issue.get("description") or "").strip()
+                    first_orig = (cmp_res.data[0].get("original_text") or "").strip() if cmp_res.data else ""
+                    first_norm = (cmp_res.data[0].get("normalized_text") or "").strip() if cmp_res.data else ""
+                    if complaints_count > 1 and (not raw_desc or raw_desc == first_orig):
+                        ai_summary_text = self._refresh_consolidated_issue_summary(issue["id"]) or raw_desc
+                    elif raw_desc and raw_desc != first_orig:
+                        ai_summary_text = raw_desc
+                    elif first_norm and first_norm != first_orig and first_norm != (issue.get("title") or "").strip():
+                        ai_summary_text = first_norm
+                    else:
+                        ai_summary_text = self._summarize_issue_description(
+                            title=issue["title"],
+                            category=issue["category"],
+                            area=issue.get("area", "Local Area"),
+                            complaint_texts=[c.get("original_text", "") for c in cmp_res.data if c.get("original_text")] or [raw_desc],
+                            accidents_count=accidents_tally,
+                            injuries_count=sum(c.get("injuries_count", 0) or 0 for c in cmp_res.data if "injuries_count" in c),
+                            supporters_count=max(1, support_count),
+                            original_hint=raw_desc
+                        )
 
                     # Compute corroboration & priority details
                     corrob = corroboration_engine.calculate(CorroborationInput(
@@ -1161,6 +1292,7 @@ class SupabaseService:
                         latest_update=updates[-1]["description"] if updates else None,
                         official_response=official_resp,
                         simplified_response=simplified_resp,
+                        ai_summary=ai_summary_text,
                         updates=updates,
                         evidence=evidence,
                         responses=responses,
@@ -1197,6 +1329,27 @@ class SupabaseService:
 
         official_resp = responses[0].get("official_response") if responses else None
         simplified_resp = responses[0].get("simplified_response") if responses else None
+
+        raw_desc = (issue.get("description") or "").strip()
+        first_orig = (complaints_list[0].get("original_text") or "").strip() if complaints_list else ""
+        first_norm = (complaints_list[0].get("normalized_text") or "").strip() if complaints_list else ""
+        if complaints_count > 1 and (not raw_desc or raw_desc == first_orig):
+            ai_summary_text = self._refresh_consolidated_issue_summary(issue["id"]) or raw_desc
+        elif raw_desc and raw_desc != first_orig:
+            ai_summary_text = raw_desc
+        elif first_norm and first_norm != first_orig and first_norm != (issue.get("title") or "").strip():
+            ai_summary_text = first_norm
+        else:
+            ai_summary_text = self._summarize_issue_description(
+                title=issue["title"],
+                category=issue["category"],
+                area=issue.get("area", "Local Area"),
+                complaint_texts=[c.get("original_text", "") for c in complaints_list if c.get("original_text")] or [raw_desc],
+                accidents_count=accidents_tally,
+                injuries_count=injuries_tally,
+                supporters_count=max(1, support_count),
+                original_hint=raw_desc
+            )
 
         corrob = corroboration_engine.calculate(CorroborationInput(
             independent_complaints_count=complaints_count or 1,
@@ -1240,6 +1393,7 @@ class SupabaseService:
             latest_update=updates[-1]["description"] if updates else None,
             official_response=official_resp,
             simplified_response=simplified_resp,
+            ai_summary=ai_summary_text,
             updates=updates,
             evidence=evidence,
             responses=responses,

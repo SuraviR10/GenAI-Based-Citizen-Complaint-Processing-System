@@ -247,9 +247,9 @@ export const IssueDetailsPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* AI-Generated Summary if available */}
-      {issue.simplified_response && (
-        <AISummaryCard summary={issue.simplified_response} />
+      {/* AI-Generated Summary of Submitted Report(s) */}
+      {(issue.ai_summary || issue.description) && (
+        <AISummaryCard summary={issue.ai_summary || issue.description} />
       )}
 
       {/* Why this issue needs attention - System Priority Assessment */}

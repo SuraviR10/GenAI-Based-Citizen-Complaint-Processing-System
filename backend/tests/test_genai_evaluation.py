@@ -467,3 +467,65 @@ def test_followup_and_image_observation_endpoints():
     assert asst_res.json()["answer"]
 
 
+def test_submitted_description_summarization_and_consolidation():
+    """Verifies submitted complaint descriptions are summarized on creation, detail fetch, and multi-report linking."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    long_raw_text = (
+        "Good morning sir, I live near Gokulam 3rd Stage main junction and since the heavy rains last week "
+        "there is a massive deep pothole filled with muddy water right outside the bakery. "
+        "Yesterday evening two two-wheeler riders skidded and fell down because it is completely invisible in the dark. "
+        "Please fix this road urgently before someone gets seriously hurt."
+    )
+
+    create_res = client.post(
+        "/api/issues/create-with-complaint",
+        headers={"X-User-Id": "cit_summary_test_1", "X-User-Role": "citizen"},
+        json={
+            "citizen_id": "cit_summary_test_1",
+            "original_text": long_raw_text,
+            "language": "English",
+            "category": "Roads & Footpaths",
+            "area": "Gokulam",
+            "landmark": "3rd Stage Bakery Junction",
+            "accident_reported": True,
+            "accident_description": "Two two-wheeler riders skidded",
+            "duration": "less_than_month"
+        }
+    )
+    assert create_res.status_code == 200
+    created = create_res.json()
+    issue_id = created["issue_id"]
+
+    detail_res = client.get(f"/api/issues/{issue_id}")
+    assert detail_res.status_code == 200
+    detail = detail_res.json()
+    assert detail["ai_summary"] is not None
+    assert len(detail["ai_summary"]) > 15
+    assert detail["ai_summary"] != long_raw_text
+    assert detail["description"] != long_raw_text
+
+    # Link a second complaint and verify consolidated summary updates
+    link_res = client.post(
+        "/api/complaints/link-to-existing",
+        headers={"X-User-Id": "cit_summary_test_2", "X-User-Role": "citizen"},
+        json={
+            "citizen_id": "cit_summary_test_2",
+            "civic_issue_id": issue_id,
+            "original_text": "Water collects inside the same crater near Gokulam bakery junction at night, causing traffic jams.",
+            "language": "English",
+            "category": "Roads & Footpaths",
+            "area": "Gokulam",
+            "landmark": "3rd Stage Bakery Junction"
+        }
+    )
+    assert link_res.status_code == 200
+
+    detail_after = client.get(f"/api/issues/{issue_id}").json()
+    assert detail_after["ai_summary"] is not None
+    assert len(detail_after["ai_summary"]) > 15
+
+
+

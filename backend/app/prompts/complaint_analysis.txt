@@ -19,8 +19,9 @@ NON-CIVIC / OUT-OF-SCOPE ISSUES include:
 INSTRUCTIONS:
 1. Ground all extractions strictly in the user's text.
 2. If the user mentions accidents, crashes, falls, or skids, set safety_concern to true and report the accident count.
-3. If critical location or duration details are missing, include specific field names in missing_critical_info.
-4. Return a STRICT JSON object conforming to the schema below.
+3. Write "normalized_text" as a concise, clean, objective 1-2 sentence summary (under 40 words) capturing the core problem, location/landmark, and any safety hazards or accidents—do NOT copy long or rambling citizen text verbatim.
+4. If critical location or duration details are missing, include specific field names in missing_critical_info.
+5. Return a STRICT JSON object conforming to the schema below.
 
 JSON OUTPUT SCHEMA:
 {

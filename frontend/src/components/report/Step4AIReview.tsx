@@ -17,6 +17,7 @@ import { ComplaintAnalysisResult, SimilarIssueMatch } from '../../lib/types';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Input } from '../common/Input';
+import { Textarea } from '../common/Textarea';
 import { Select } from '../common/Select';
 import { Button } from '../common/Button';
 import { useLanguage } from '../../context/LanguageContext';
@@ -338,52 +339,79 @@ export const Step4AIReview: React.FC<Step4AIReviewProps> = ({
               value={analysis.landmark || ''}
               onChange={(e) => onUpdateAnalysis({ ...analysis, landmark: e.target.value })}
             />
+
+            <Textarea
+              label="AI-Summarized Description"
+              rows={3}
+              value={analysis.normalized_text}
+              onChange={(e) => onUpdateAnalysis({ ...analysis, normalized_text: e.target.value })}
+            />
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.25rem' }}>
-            <div>
-              <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
-                {t.categoryLabel}
-              </span>
-              <p style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--color-primary-800)', marginTop: '2px' }}>
-                {getCategoryLabel(analysis.category, language)}
-              </p>
-            </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.25rem' }}>
+              <div>
+                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+                  {t.categoryLabel}
+                </span>
+                <p style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--color-primary-800)', marginTop: '2px' }}>
+                  {getCategoryLabel(analysis.category, language)}
+                </p>
+              </div>
 
-            <div>
-              <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
-                {t.identifiedProblem}
-              </span>
-              <p style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--color-primary-800)', marginTop: '2px' }}>
-                {analysis.problem_title}
-              </p>
-            </div>
+              <div>
+                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+                  {t.identifiedProblem}
+                </span>
+                <p style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--color-primary-800)', marginTop: '2px' }}>
+                  {analysis.problem_title}
+                </p>
+              </div>
 
-            <div>
-              <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
-                {t.areaLocality}
-              </span>
-              <p style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--color-text-primary)', marginTop: '2px' }}>
-                {analysis.area} {analysis.landmark ? `(${analysis.landmark})` : ''}
-              </p>
-            </div>
+              <div>
+                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+                  {t.areaLocality}
+                </span>
+                <p style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--color-text-primary)', marginTop: '2px' }}>
+                  {analysis.area} {analysis.landmark ? `(${analysis.landmark})` : ''}
+                </p>
+              </div>
 
-            <div>
-              <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
-                {t.safetyUrgency}
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
-                {analysis.safety_concern ? (
-                  <span style={{ color: 'var(--color-critical)', fontWeight: 700, fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <ShieldAlert size={16} /> {t.hazardReported}
-                  </span>
-                ) : (
-                  <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.875rem' }}>
-                    {t.standardMaintenance}
-                  </span>
-                )}
+              <div>
+                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+                  {t.safetyUrgency}
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
+                  {analysis.safety_concern ? (
+                    <span style={{ color: 'var(--color-critical)', fontWeight: 700, fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <ShieldAlert size={16} /> {t.hazardReported}
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.875rem' }}>
+                      {t.standardMaintenance}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
+
+            {analysis.normalized_text && (
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  backgroundColor: '#f0fdfa',
+                  border: '1px solid #99f6e4'
+                }}
+              >
+                <span style={{ fontSize: '0.75rem', color: '#0f766e', fontWeight: 700, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
+                  <Sparkles size={13} /> AI-Summarized Description
+                </span>
+                <p style={{ fontSize: '0.925rem', color: '#134e4a', lineHeight: 1.55, margin: 0 }}>
+                  {analysis.normalized_text}
+                </p>
+              </div>
+            )}
           </div>
         )}
       </Card>

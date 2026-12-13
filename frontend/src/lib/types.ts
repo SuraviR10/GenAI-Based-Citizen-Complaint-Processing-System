@@ -42,6 +42,7 @@ export interface CivicIssue {
   latest_update?: string | null;
   official_response?: string | null;
   simplified_response?: string | null;
+  ai_summary?: string | null;
   corroboration_level?: 'low' | 'moderate' | 'high' | 'strong';
   accident_reports_count?: number;
   injuries_count?: number;
