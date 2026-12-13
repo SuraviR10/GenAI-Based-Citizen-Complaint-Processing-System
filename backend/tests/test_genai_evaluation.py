@@ -364,3 +364,106 @@ def test_realtime_assistant_corporation_and_worker():
     assert worker_res["answer"] is not None
     assert "कार्य" in worker_res["answer"] or "मैसूर" in worker_res["answer"]
 
+
+# ====================================================================
+# 8. FOLLOW-UP, IMAGE OBSERVATION & ALL /api/ai/* ENDPOINTS
+# ====================================================================
+
+def test_followup_and_image_observation_endpoints():
+    """Validates POST /api/ai/follow-up, /api/ai/image-observation, and all /api/ai/* routes."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+
+    # 1. Follow-up generation
+    followup_res = client.post(
+        "/api/ai/follow-up",
+        json={
+            "original_text": "There is a huge pothole on the main road.",
+            "missing_fields": ["landmark", "duration"],
+            "current_category": "Roads & Footpaths",
+            "language": "English"
+        }
+    )
+    assert followup_res.status_code == 200
+    f_data = followup_res.json()
+    assert len(f_data["questions"]) >= 1
+    assert f_data["questions"][0]["question"]
+
+    # 2. Image observation
+    img_res = client.post(
+        "/api/ai/image-observation",
+        json={
+            "image_url": "https://example.com/pothole_gokulam.jpg",
+            "complaint_text": "Deep crater filled with rainwater near school gate.",
+            "category": "Roads & Footpaths"
+        }
+    )
+    assert img_res.status_code == 200
+    i_data = img_res.json()
+    assert i_data["observed_category"]
+    assert 1 <= i_data["apparent_severity_rating"] <= 5
+    assert "cannot verify" in i_data["disclaimer"].lower()
+
+    # 3. Priority explanation endpoint
+    prio_res = client.post(
+        "/api/ai/priority-explanation",
+        json={
+            "issue_id": "issue-endpoint-1",
+            "title": "Broken Streetlight on Contour Road",
+            "category": "Street Lighting",
+            "priority_level": "high",
+            "priority_score": 62,
+            "accidents_count": 1,
+            "injuries_count": 0,
+            "support_count": 18,
+            "complaints_count": 2,
+            "language": "English"
+        }
+    )
+    assert prio_res.status_code == 200
+    assert prio_res.json()["priority_score"] == 62
+
+    # 4. Consolidate summary endpoint
+    cons_res = client.post(
+        "/api/ai/consolidate-summary",
+        json={
+            "issue_title": "Sewage Overflow on 5th Cross",
+            "category": "Water & Sewage",
+            "area": "Gokulam",
+            "complaint_texts": [
+                "Sewage water overflowing near 5th cross corner.",
+                "Drainage blocked since 3 days with foul smell."
+            ],
+            "supporters_count": 12
+        }
+    )
+    assert cons_res.status_code == 200
+    assert len(cons_res.json()["executive_summary"]) > 15
+
+    # 5. Translate endpoint
+    tr_res = client.post(
+        "/api/ai/translate",
+        json={
+            "text": "Repair work has started.",
+            "target_language": "Hindi"
+        }
+    )
+    assert tr_res.status_code == 200
+    assert tr_res.json()["translated_text"]
+
+    # 6. Assistant endpoint
+    asst_res = client.post(
+        "/api/ai/assistant",
+        json={
+            "query": "What issues are open in Gokulam?",
+            "language": "English",
+            "role": "citizen",
+            "area": "Gokulam"
+        }
+    )
+    assert asst_res.status_code == 200
+    assert asst_res.json()["answer"]
+
+

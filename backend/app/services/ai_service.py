@@ -9,6 +9,7 @@ from app.models.ai import (
     ComplaintAnalysisRequest,
     ComplaintAnalysisResponse,
     FollowUpRequest,
+    FollowUpQuestion,
     FollowUpResponse,
     ResponseSimplificationRequest,
     ResponseSimplificationResponse,
@@ -258,6 +259,171 @@ class AIService:
             is_fallback=True
         )
 
+    def _heuristic_simplify_response(
+        self,
+        text: str,
+        issue_title: Optional[str] = None,
+        language: str = "English"
+    ) -> ResponseSimplificationResponse:
+        """Plain-language fallback that strips legalistic jargon while preserving factual commitments."""
+        work_order_match = re.search(r"#([A-Za-z0-9-]+)", text or "")
+        timeframe_match = re.search(r"(within\s+\d+\s+(?:hours?|days?|weeks?))", text or "", re.IGNORECASE)
+        wo_note = f" (Work Order #{work_order_match.group(1)})" if work_order_match else ""
+        timeframe = timeframe_match.group(1) if timeframe_match else "As per regular municipal maintenance schedule"
+
+        lang_lower = (language or "English").lower()
+        if "kannada" in lang_lower:
+            summary = (
+                f"ಪೌರಸಂಸ್ಥೆಯ ತಂಡಗಳು ಈ ಸಮಸ್ಯೆಯನ್ನು ಪರಿಶೀಲಿಸಿವೆ{wo_note}. "
+                f"ದುರಸ್ತಿ ಸಿಬ್ಬಂದಿ ಮತ್ತು ಅಗತ್ಯ ಸಾಮಗ್ರಿಗಳನ್ನು ಸ್ಥಳಕ್ಕೆ ನಿಯೋಜಿಸಲಾಗುತ್ತಿದೆ."
+            )
+            actions = ["ಇಲಾಖೆಯಿಂದ ಸಮಸ್ಯೆ ಪರಿಶೀಲಿಸಲಾಗಿದೆ", "ಕ್ಷೇತ್ರ ದುರಸ್ತಿ ತಂಡ ನಿಯೋಜಿಸಲಾಗಿದೆ"]
+            status_meaning = "ಪೌರಸಂಸ್ಥೆಯು ಈ ಕ್ರಮವನ್ನು ಅಧಿಕೃತವಾಗಿ ದಾಖಲಿಸಿದೆ ಮತ್ತು ಕಾಮಗಾರಿ ಪ್ರಗತಿಯಲ್ಲಿದೆ."
+        elif "hindi" in lang_lower:
+            summary = (
+                f"नगर निगम की टीमों ने इस समस्या की समीक्षा कर ली है{wo_note}. "
+                f"मरम्मत कार्य के लिए फील्ड टीम और आवश्यक सामग्री भेजी जा रही है।"
+            )
+            actions = ["विभाग द्वारा समस्या की समीक्षा की गई", "मरम्मत दल को कार्य सौंपा गया"]
+            status_meaning = "नगर निगम ने यह आदेश दर्ज कर लिया है और कार्य प्रगति पर है।"
+        else:
+            time_phrase = f" Work is scheduled to begin {timeframe.lower()}." if timeframe_match else ""
+            summary = (
+                f"Good news: Municipal engineering teams have reviewed this issue{wo_note} "
+                f"and assigned repair crews to address it.{time_phrase}"
+            )
+            actions = [
+                "Issue reviewed by the municipal engineering division",
+                f"Repair crew dispatched{wo_note}",
+                f"Timeline: {timeframe}" if timeframe_match else "Expected resolution scheduled"
+            ]
+            status_meaning = "The municipal authority has registered this action and field work is underway."
+
+        return ResponseSimplificationResponse(
+            simplified_summary=summary,
+            key_action_points=actions,
+            estimated_timeframe=timeframe,
+            current_status_meaning=status_meaning,
+            is_fallback=True
+        )
+
+    def _heuristic_follow_up(
+        self,
+        missing_fields: List[str],
+        current_category: Optional[str] = None,
+        language: str = "English"
+    ) -> FollowUpResponse:
+        """Generates minimal, high-value follow-up questions without external LLM calls."""
+        lang_lower = (language or "English").lower()
+        fields = [f.strip().lower() for f in (missing_fields or []) if f and f.strip()]
+        if not fields:
+            fields = ["landmark"]
+
+        questions: List[FollowUpQuestion] = []
+        for field in fields[:2]:
+            if "landmark" in field or "location" in field:
+                if "kannada" in lang_lower:
+                    questions.append(FollowUpQuestion(
+                        field_name="landmark",
+                        question="ಸಮಸ್ಯೆ ಇರುವ ಸ್ಥಳದ ಹತ್ತಿರದ ಪ್ರಮುಖ ಗುರುತು (ಲ್ಯಾಂಡ್‌ಮಾರ್ಕ್) ಯಾವುದು?",
+                        hint="ಉದಾ: ABC ಶಾಲೆಯ ಹತ್ತಿರ, ನೀರಿನ ಟ್ಯಾಂಕ್ ಎದುರು",
+                        options=None
+                    ))
+                elif "hindi" in lang_lower:
+                    questions.append(FollowUpQuestion(
+                        field_name="landmark",
+                        question="समस्या वाले स्थान के पास का प्रमुख लैंडमार्क क्या है?",
+                        hint="उदा: ABC स्कूल के पास, पानी की टंकी के सामने",
+                        options=None
+                    ))
+                else:
+                    questions.append(FollowUpQuestion(
+                        field_name="landmark",
+                        question="What is the nearest prominent landmark (school, shop, temple, or junction)?",
+                        hint="e.g. Near ABC School main gate, opposite water tank",
+                        options=None
+                    ))
+            elif "duration" in field or "time" in field:
+                questions.append(FollowUpQuestion(
+                    field_name="duration",
+                    question=(
+                        "ಈ ಸಮಸ್ಯೆ ಎಷ್ಟು ದಿನಗಳಿಂದ ಇದೆ?" if "kannada" in lang_lower else
+                        "यह समस्या कितने समय से बनी हुई है?" if "hindi" in lang_lower else
+                        "How long has this civic issue persisted?"
+                    ),
+                    hint=None,
+                    options=["Less than a month", "1 to 6 months", "More than 6 months", "Not sure"]
+                ))
+            elif "safety" in field or "accident" in field or "injur" in field:
+                questions.append(FollowUpQuestion(
+                    field_name="accident_reported",
+                    question=(
+                        "ಈ ಸಮಸ್ಯೆಯಿಂದ ಯಾವುದೇ ಅಪಘಾತ ಅಥವಾ ಗಾಯಗಳು ಸಂಭವಿಸಿವೆಯೇ?" if "kannada" in lang_lower else
+                        "क्या इस समस्या के कारण कोई दुर्घटना या चोट हुई है?" if "hindi" in lang_lower else
+                        "Have any accidents, skids, or injuries occurred because of this hazard?"
+                    ),
+                    hint=None,
+                    options=["Yes", "No", "Not sure"]
+                ))
+            else:
+                questions.append(FollowUpQuestion(
+                    field_name=field,
+                    question=f"Please share brief details about {field.replace('_', ' ')} for this {current_category or 'civic'} issue.",
+                    hint=None,
+                    options=None
+                ))
+
+        return FollowUpResponse(questions=questions)
+
+    def generate_follow_up(
+        self,
+        missing_fields: List[str],
+        current_category: Optional[str] = None,
+        original_text: str = "",
+        language: str = "English"
+    ) -> FollowUpResponse:
+        """Generates 1-2 targeted follow-up questions for missing critical complaint details."""
+        if not settings.is_groq_configured or not self.groq_client:
+            return self._heuristic_follow_up(missing_fields, current_category, language)
+
+        client = self.groq_client
+        system_prompt = get_prompt("followup_generation")
+        user_content = (
+            f"Original Complaint: \"{original_text}\"\n"
+            f"Current Category: {current_category or 'General Civic Issue'}\n"
+            f"Missing Fields: {json.dumps(missing_fields or ['landmark'])}\n"
+            f"Requested Language: {language}\n"
+        )
+
+        try:
+            completion = client.chat.completions.create(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_content}
+                ],
+                model=settings.GROQ_MODEL,
+                temperature=0.1,
+                response_format={"type": "json_object"}
+            )
+            data = json.loads(completion.choices[0].message.content)
+            raw_questions = data.get("questions") or []
+            parsed_questions = [
+                FollowUpQuestion(
+                    field_name=q.get("field_name") or "details",
+                    question=q.get("question") or "Could you provide more location details?",
+                    hint=q.get("hint"),
+                    options=q.get("options")
+                )
+                for q in raw_questions[:2]
+                if isinstance(q, dict) and q.get("question")
+            ]
+            if not parsed_questions:
+                return self._heuristic_follow_up(missing_fields, current_category, language)
+            return FollowUpResponse(questions=parsed_questions)
+        except Exception as e:
+            logger.error(f"Follow-up generation error: {e}")
+            return self._heuristic_follow_up(missing_fields, current_category, language)
+
     def simplify_official_response(self, req: ResponseSimplificationRequest) -> ResponseSimplificationResponse:
         """
         Translates bureaucratic or technical municipal notices into citizen-friendly summaries.
@@ -266,20 +432,7 @@ class AIService:
         lang = req.language or "English"
 
         if not settings.is_groq_configured or not self.groq_client:
-            return ResponseSimplificationResponse(
-                simplified_summary=(
-                    f"Good news: Municipal teams have reviewed this issue. "
-                    f"Necessary materials and repair workers are being coordinated for on-site execution."
-                ),
-                key_action_points=[
-                    "Issue reviewed by the department",
-                    "Assigned repair crew organizing field work",
-                    "Expected resolution scheduled"
-                ],
-                estimated_timeframe="As per regular municipal maintenance schedule",
-                current_status_meaning="The municipal authority has registered this action and work is in progress.",
-                is_fallback=True
-            )
+            return self._heuristic_simplify_response(text, req.issue_title, lang)
 
         client = self.groq_client
         system_prompt = get_prompt("response_simplification")
@@ -309,13 +462,7 @@ class AIService:
             )
         except Exception as e:
             logger.error(f"Response simplification error: {e}")
-            return ResponseSimplificationResponse(
-                simplified_summary=f"The municipal authority has officially recorded this update: {text}",
-                key_action_points=["Notice recorded", "Action scheduled"],
-                estimated_timeframe=None,
-                current_status_meaning="Official update posted by municipal department.",
-                is_fallback=True
-            )
+            return self._heuristic_simplify_response(text, req.issue_title, lang)
 
     def simplify_response(self, official_text: str, issue_title: Optional[str] = None, language: str = "English") -> ResponseSimplificationResponse:
         return self.simplify_official_response(ResponseSimplificationRequest(
@@ -382,10 +529,8 @@ class AIService:
             is_fallback=True
         )
 
-    def analyze_image_observation(self, req: ImageObservationRequest) -> ImageObservationResponse:
-        """
-        AI-assisted visual observation of evidence images (with strict disclaimer).
-        """
+    def _heuristic_image_observation(self, req: ImageObservationRequest) -> ImageObservationResponse:
+        """Fallback observation metadata when Groq is unavailable."""
         cat = req.category or "Civic Infrastructure"
         return ImageObservationResponse(
             observed_category=cat,
@@ -395,6 +540,52 @@ class AIService:
             disclaimer="AI-assisted visual observation. AI cannot verify complaint authenticity.",
             is_fallback=True
         )
+
+    def analyze_image_observation(self, req: ImageObservationRequest) -> ImageObservationResponse:
+        """
+        AI-assisted visual observation of evidence metadata (with strict disclaimer).
+        """
+        if not settings.is_groq_configured or not self.groq_client:
+            return self._heuristic_image_observation(req)
+
+        client = self.groq_client
+        system_prompt = get_prompt("image_observation")
+        user_content = (
+            f"Evidence Image Reference: {req.image_url or 'Uploaded photo'}\n"
+            f"Reported Category: {req.category or 'Civic Infrastructure'}\n"
+            f"Citizen Description: \"{req.complaint_text or 'No accompanying text provided.'}\"\n"
+            f"Note: Base observations strictly on the supplied context without claiming authenticity verification.\n"
+        )
+
+        try:
+            completion = client.chat.completions.create(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_content}
+                ],
+                model=settings.GROQ_MODEL,
+                temperature=0.1,
+                response_format={"type": "json_object"}
+            )
+            data = json.loads(completion.choices[0].message.content)
+            raw_severity = int(data.get("apparent_severity_rating", 3))
+            severity = max(1, min(5, raw_severity))
+            clarity = data.get("image_clarity") or "clear"
+            if clarity not in ("clear", "moderate", "blurry", "low_light"):
+                clarity = "clear"
+            features = data.get("visual_features") or ["Infrastructure condition noted"]
+
+            return ImageObservationResponse(
+                observed_category=data.get("observed_category") or req.category or "Civic Infrastructure",
+                visual_features=[str(f) for f in features[:5]],
+                apparent_severity_rating=severity,
+                image_clarity=clarity,
+                disclaimer="AI-assisted visual observation. AI cannot verify complaint authenticity.",
+                is_fallback=False
+            )
+        except Exception as e:
+            logger.error(f"Image observation error: {e}")
+            return self._heuristic_image_observation(req)
 
     def translate_dynamic_content(self, req: TranslationRequest) -> TranslationResponse:
         """

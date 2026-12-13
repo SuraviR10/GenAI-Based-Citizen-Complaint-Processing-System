@@ -40,7 +40,12 @@ async def generate_follow_up_questions(req: FollowUpRequest):
     Generates dynamic single-question follow-ups for missing information.
     """
     try:
-        return ai_service.generate_follow_up(req.missing_fields, req.current_category)
+        return ai_service.generate_follow_up(
+            missing_fields=req.missing_fields,
+            current_category=req.current_category,
+            original_text=req.original_text,
+            language=req.language or "English"
+        )
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
