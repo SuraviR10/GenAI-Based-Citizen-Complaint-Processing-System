@@ -95,3 +95,50 @@ class TranslationResponse(BaseModel):
     target_language: str
     is_fallback: bool = False
 
+
+class ComplaintEnhanceRequest(BaseModel):
+    original_text: str = Field(..., description="Citizen's rough or informal complaint draft")
+    language: Optional[str] = Field("English", description="Target language: English, Kannada, Hindi")
+    area: Optional[str] = None
+    landmark: Optional[str] = None
+
+
+class ComplaintEnhanceResponse(BaseModel):
+    enhanced_text: str
+    detected_language: str
+    suggested_missing_details: List[str] = Field(default_factory=list)
+    is_fallback: bool = False
+
+
+class OfficialResponseDraftRequest(BaseModel):
+    issue_title: str
+    category: Optional[str] = "Roads & Footpaths"
+    area: Optional[str] = "Mysuru"
+    priority_level: Optional[str] = "medium"
+    action_type: str = Field("work_order", description="inspection_scheduled, work_order, crew_dispatched, completed_verified")
+    notes: Optional[str] = None
+    target_language: Optional[str] = "English"
+
+
+class OfficialResponseDraftResponse(BaseModel):
+    official_response: str
+    simplified_summary: str
+    key_action_points: List[str] = Field(default_factory=list)
+    is_fallback: bool = False
+
+
+class WardBriefingRequest(BaseModel):
+    area: Optional[str] = None
+    role: Optional[str] = "corporation"
+    language: Optional[str] = "English"
+
+
+class WardBriefingResponse(BaseModel):
+    area: str
+    executive_briefing: str
+    top_risks: List[str] = Field(default_factory=list)
+    recommended_focus: str
+    total_active: int = 0
+    critical_count: int = 0
+    is_fallback: bool = False
+

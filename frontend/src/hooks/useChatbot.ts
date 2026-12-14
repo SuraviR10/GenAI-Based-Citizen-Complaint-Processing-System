@@ -4,15 +4,21 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { chatbotService, ChatMessage, ChatAction } from '../services/chatbotService';
 
 export function useChatbot() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { language: appLanguage } = useLanguage();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const resolvedRole = (profile?.role || user?.user_metadata?.role || 'citizen') as string;
+  const resolvedName = (profile?.full_name || user?.user_metadata?.full_name || 'Resident') as string;
+  const resolvedArea = (profile?.area || user?.user_metadata?.area || 'Gokulam') as string;
+  const resolvedUserId = profile?.id || user?.id;
 
   const [isOpen, setIsOpen] = useState(false);
   const [activeLanguage, setActiveLanguage] = useState<'English' | 'Kannada' | 'Hindi'>('English');
@@ -28,31 +34,31 @@ export function useChatbot() {
     else setActiveLanguage('English');
   }, [appLanguage]);
 
-  // Initial greeting message when conversation starts
+  // Build or refresh welcome greeting when profile/language updates (before user sends first message)
   useEffect(() => {
-    if (messages.length === 0) {
-      const roleName = user?.role === 'corporation' ? 'MCC Official' : (user?.role === 'worker' ? 'Field Crew' : 'Citizen');
-      const area = user?.area || 'Mysuru';
+    const hasUserTurn = messages.some((m) => m.sender === 'user');
+    if (hasUserTurn) return;
 
-      let greeting = `Hello ${user?.full_name || 'Resident'}! I am your real-time CivicConnect AI Assistant for Mysuru Municipal Corporation (MCC). Ask me about live issues in ${area}, tracking repairs, or reporting problems.`;
-      if (activeLanguage === 'Kannada') {
-        greeting = `ನಮಸ್ಕಾರ ${user?.full_name || 'ನಾಗರಿಕರೇ'}! ನಾನು ಮೈಸೂರು ಮಹಾನಗರ ಪಾಲಿಕೆ (MCC) ಸಿವಿಕ್‌ಕನೆಕ್ಟ್ AI ಮಾರ್ಗದರ್ಶಿ. ${area} ದ ಲೈವ್ ಸಮಸ್ಯೆಗಳು, ದೂರು ಸಲ್ಲಿಕೆ ಅಥವಾ ಕಾಮಗಾರಿ ಪ್ರಗತಿಯ ಬಗ್ಗೆ ತಿಳಿಯಲು ಕೇಳಿ.`;
-      } else if (activeLanguage === 'Hindi') {
-        greeting = `नमस्ते ${user?.full_name || 'नागरिक'}! मैं मैसूर नगर निगम (MCC) सिविककनेक्ट AI गाइड हूँ। ${area} की समस्याओं, रिपोर्ट दर्ज करने या कार्य प्रगति के बारे में पूछें।`;
-      }
+    const roleName = resolvedRole === 'corporation' ? 'MCC Official' : (resolvedRole === 'worker' ? 'Field Crew' : 'Citizen');
 
-      setMessages([
-        {
-          id: 'msg_welcome',
-          sender: 'assistant',
-          text: greeting,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          language: activeLanguage,
-          sources: [{ type: 'system', label: `MCC Mysuru ${roleName} Channel` }]
-        }
-      ]);
+    let greeting = `Hello ${resolvedName}! I am your real-time CivicConnect AI Assistant for Mysuru Municipal Corporation (MCC). Ask me about live issues in ${resolvedArea}, tracking repairs, or reporting problems.`;
+    if (activeLanguage === 'Kannada') {
+      greeting = `ನಮಸ್ಕಾರ ${resolvedName}! ನಾನು ಮೈಸೂರು ಮಹಾನಗರ ಪಾಲಿಕೆ (MCC) ಸಿವಿಕ್‌ಕನೆಕ್ಟ್ AI ಮಾರ್ಗದರ್ಶಿ. ${resolvedArea} ದ ಲೈವ್ ಸಮಸ್ಯೆಗಳು, ದೂರು ಸಲ್ಲಿಕೆ ಅಥವಾ ಕಾಮಗಾರಿ ಪ್ರಗತಿಯ ಬಗ್ಗೆ ತಿಳಿಯಲು ಕೇಳಿ.`;
+    } else if (activeLanguage === 'Hindi') {
+      greeting = `नमस्ते ${resolvedName}! मैं मैसूर नगर निगम (MCC) सिविककनेक्ट AI गाइड हूँ। ${resolvedArea} की समस्याओं, रिपोर्ट दर्ज करने या कार्य प्रगति के बारे में पूछें।`;
     }
-  }, [user, activeLanguage, messages.length]);
+
+    setMessages([
+      {
+        id: 'msg_welcome',
+        sender: 'assistant',
+        text: greeting,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        language: activeLanguage,
+        sources: [{ type: 'system', label: `MCC Mysuru ${roleName} Channel` }]
+      }
+    ]);
+  }, [resolvedRole, resolvedName, resolvedArea, activeLanguage, messages.length]);
 
   const sendMessage = useCallback(async (textToSend?: string) => {
     const text = (textToSend || inputValue).trim();
@@ -73,7 +79,11 @@ export function useChatbot() {
       const response = await chatbotService.sendMessage({
         message: text,
         conversation_id: conversationId,
-        language: activeLanguage
+        language: activeLanguage,
+        context: `Active route: ${location.pathname}`,
+        role: resolvedRole,
+        area: resolvedArea,
+        user_id: resolvedUserId
       });
 
       const assistantMsg: ChatMessage = {
@@ -87,7 +97,7 @@ export function useChatbot() {
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
-    } catch (err: any) {
+    } catch {
       const errorMsg: ChatMessage = {
         id: `msg_err_${Date.now()}`,
         sender: 'assistant',
@@ -103,7 +113,7 @@ export function useChatbot() {
     } finally {
       setLoading(false);
     }
-  }, [inputValue, loading, conversationId, activeLanguage]);
+  }, [inputValue, loading, conversationId, activeLanguage, location.pathname, resolvedRole, resolvedArea, resolvedUserId]);
 
   const handleActionClick = useCallback((action: ChatAction) => {
     if (action.url) {
@@ -137,8 +147,8 @@ export function useChatbot() {
     sendMessage,
     handleActionClick,
     clearHistory,
-    userRole: user?.role || 'citizen',
-    userName: user?.full_name || 'Resident',
-    userArea: user?.area || 'Gokulam'
+    userRole: resolvedRole,
+    userName: resolvedName,
+    userArea: resolvedArea
   };
 }

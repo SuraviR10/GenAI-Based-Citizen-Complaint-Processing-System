@@ -18,7 +18,13 @@ from app.models.ai import (
     ImageObservationRequest,
     ImageObservationResponse,
     TranslationRequest,
-    TranslationResponse
+    TranslationResponse,
+    ComplaintEnhanceRequest,
+    ComplaintEnhanceResponse,
+    OfficialResponseDraftRequest,
+    OfficialResponseDraftResponse,
+    WardBriefingRequest,
+    WardBriefingResponse
 )
 
 logger = logging.getLogger("civicconnect.ai_service")
@@ -116,15 +122,13 @@ class AIService:
         text_clean = (req.original_text or "").strip()
         text_lower = text_clean.lower()
 
-        # Non-civic pattern detection (hard out-of-scope vs greeting-only)
-        greeting_patterns = [
-            r"^(hi|hello|hey|test|testing|asdf|qwerty|zzz|aaa|bbb|yo|sup|hola)\b",
-            r"\b(how are you|who are you|what is your name|tell me a joke|sing a song|good morning|good evening)\b"
-        ]
+        # Non-civic pattern detection
         non_civic_patterns = [
+            r"^(hi|hello|hey|test|testing|asdf|qwerty|zzz|aaa|bbb|yo|sup|hola)\b",
             r"\b(girlfriend|boyfriend|love story|breakup|dating|marry|husband|wife|divorce|crush)\b",
             r"\b(homework|essay on|write code|python script|solve this math|2\+2|calculate|exam|algebra)\b",
             r"\b(restaurant food|ordered pizza|burger|zomato|swiggy|uber eats|movie review|cricket score|buy bitcoin|crypto|stock market|soup was cold)\b",
+            r"\b(how are you|who are you|what is your name|tell me a joke|sing a song|good morning|good evening)\b",
             r"\b(iphone|android|smartphone|phone screen|display screen|screen cracked|screen replacement|cracked screen|mobile charger|charger|wifi router|pc gaming|playstation|xbox|netflix|youtube channel|laptop)\b",
             r"\b(buy car|sell bike|flipkart delivery|amazon parcel|courier delay|shoes|clothes|online delivery|shopping|delivery order)\b",
             r"(ಪಿಜ್ಜಾ|ಆರ್ಡರ್|ಹೋಟೆಲ್|ಜೊಮ್ಯಾಟೊ|ಸ್ವಿಗ್ಗಿ|ಮೊಬೈಲ್|ಲ್ಯಾಪ್‌ಟಾಪ್|ಚಾರ್ಜರ್|ಸ್ಕ್ರೀನ್|ಫೋನ್|ಸಿನಿಮಾ|ಹಾಡು|ಹಲೋ|ಹೇಗಿದ್ದೀರಾ)",
@@ -140,7 +144,6 @@ class AIService:
             re.search(r"[bcdfghjklmnpqrstvwxyz]{6,}", text_lower) # e.g. dsfghjkl
         ))
         is_pattern_match = any(re.search(pat, text_lower) for pat in non_civic_patterns)
-        is_greeting_only = any(re.search(pat, text_lower) for pat in greeting_patterns)
 
         # Check for positive civic keywords in English, transliterated, Kannada and Hindi
         civic_keywords = [
@@ -165,8 +168,8 @@ class AIService:
         elif any('\u0900' <= c <= '\u097f' for c in text_clean):
             detected_language = "Hindi"
 
-        # Check for non-civic input rejection (greetings alone reject only if no civic term is present)
-        if (is_too_short or is_repetitive or is_gibberish or is_pattern_match or not has_civic_term or (is_greeting_only and not has_civic_term)):
+        # Check for non-civic input rejection
+        if (is_too_short or is_repetitive or is_gibberish or is_pattern_match or not has_civic_term):
             rejection_msg = (
                 "This does not appear to be a civic or municipal infrastructure issue. "
                 "CivicConnect AI is dedicated to public problems such as damaged roads, broken streetlights, sewage leaks, "
@@ -1140,5 +1143,274 @@ class AIService:
             "is_fallback": True,
             "language": language
         }
+
+    def enhance_complaint_draft(self, req: ComplaintEnhanceRequest) -> ComplaintEnhanceResponse:
+        """
+        Rewrites a rough or informal citizen complaint into a clear, structured municipal report
+        without fabricating any facts, and highlights helpful missing details.
+        """
+        raw = (req.original_text or "").strip()
+        lang = req.language or "English"
+
+        def _heuristic_enhance() -> ComplaintEnhanceResponse:
+            loc_parts = [p for p in [req.landmark, req.area] if p and p.strip()]
+            loc_str = f" near {', '.join(loc_parts)}" if loc_parts else ""
+            cleaned = raw.rstrip(".")
+            if cleaned:
+                cleaned = cleaned[0].upper() + cleaned[1:]
+            missing: List[str] = []
+            if not req.landmark and not any(k in raw.lower() for k in ("near", "opposite", "road", "cross", "school", "gate")):
+                missing.append("Nearby prominent landmark (e.g. school, junction, or temple)")
+            if not any(k in raw.lower() for k in ("day", "week", "month", "since", "yesterday", "today")):
+                missing.append("Approximate duration of the problem")
+            if not any(k in raw.lower() for k in ("accident", "fall", "skid", "injur", "danger", "safe", "dark")):
+                missing.append("Any safety hazard or risk to commuters/pedestrians")
+
+            if "kannada" in lang.lower():
+                enhanced = f"ಮೈಸೂರು ಮಹಾನಗರ ಪಾಲಿಕೆ ಗಮನಕ್ಕೆ{loc_str}: {cleaned}. ಸಾರ್ವಜನಿಕರ ಸುರಕ್ಷತೆಗಾಗಿ ದಯವಿಟ್ಟು ತಕ್ಷಣ ಪರಿಶೀಲಿಸಿ ಕ್ರಮ ಕೈಗೊಳ್ಳಿ."
+            elif "hindi" in lang.lower():
+                enhanced = f"मैसूर नगर निगम के ध्यानार्थ{loc_str}: {cleaned}। जन-सुरक्षा और सुगम आवागमन हेतु कृपया शीघ्र निरीक्षण कर आवश्यक कार्रवाई करें।"
+            else:
+                enhanced = f"Municipal service request{loc_str}: {cleaned}. Residents request timely site inspection and remediation to prevent public inconvenience or safety hazards."
+
+            return ComplaintEnhanceResponse(
+                enhanced_text=enhanced,
+                detected_language=lang,
+                suggested_missing_details=missing[:3],
+                is_fallback=True
+            )
+
+        if not settings.is_groq_configured or not self.groq_client:
+            return _heuristic_enhance()
+
+        client = self.groq_client
+        system_prompt = get_prompt("complaint_enhancement")
+        user_content = (
+            f"Citizen Draft: \"{raw}\"\n"
+            f"Requested Language: {lang}\n"
+            f"Area (if selected): {req.area or 'Not specified'}\n"
+            f"Landmark (if selected): {req.landmark or 'Not specified'}\n"
+        )
+
+        try:
+            completion = client.chat.completions.create(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_content}
+                ],
+                model=settings.GROQ_MODEL,
+                temperature=0.2,
+                response_format={"type": "json_object"}
+            )
+            data = json.loads(completion.choices[0].message.content)
+            enhanced = (data.get("enhanced_text") or "").strip()
+            if not enhanced:
+                return _heuristic_enhance()
+            return ComplaintEnhanceResponse(
+                enhanced_text=enhanced,
+                detected_language=data.get("detected_language") or lang,
+                suggested_missing_details=[str(x) for x in (data.get("suggested_missing_details") or [])[:3]],
+                is_fallback=False
+            )
+        except Exception as e:
+            logger.error(f"Complaint enhancement error: {e}")
+            return _heuristic_enhance()
+
+    def draft_official_response(self, req: OfficialResponseDraftRequest) -> OfficialResponseDraftResponse:
+        """
+        Generates a synchronized formal municipal notice and plain-language citizen explanation
+        from an official's selected action type and brief notes.
+        """
+        lang = req.target_language or "English"
+        action_labels = {
+            "inspection_scheduled": "Field Inspection Scheduled",
+            "work_order": "Repair Work Order Issued",
+            "crew_dispatched": "Maintenance Crew Dispatched On-Site",
+            "completed_verified": "Remediation Completed & Verified"
+        }
+        action_desc = action_labels.get(req.action_type, "Municipal Action Initiated")
+        notes_text = (req.notes or "").strip()
+
+        def _heuristic_draft() -> OfficialResponseDraftResponse:
+            note_suffix = f" Operational notes: {notes_text}" if notes_text else ""
+            official = (
+                f"Mysuru City Corporation ({req.category or 'Engineering Division'}) — {action_desc} "
+                f"for '{req.issue_title}' in {req.area or 'Mysuru'} (Priority: {(req.priority_level or 'medium').upper()}).{note_suffix}"
+            )
+            if "kannada" in lang.lower():
+                simplified = f"ಮೈಸೂರು ಮಹಾನಗರ ಪಾಲಿಕೆಯು '{req.issue_title}' ({req.area or 'ಮೈಸೂರು'}) ಸಮಸ್ಯೆಗೆ '{action_desc}' ಕ್ರಮವನ್ನು ಕೈಗೊಂಡಿದೆ.{(' ' + notes_text) if notes_text else ''}"
+                points = [f"ಸ್ಥಿತಿ: {action_desc}", f"ಸ್ಥಳ: {req.area or 'ಮೈಸೂರು'}", "ನಾಗರಿಕರು ಟ್ರ್ಯಾಕಿಂಗ್ ಪುಟದಲ್ಲಿ ಪ್ರಗತಿ ನೋಡಬಹುದು"]
+            elif "hindi" in lang.lower():
+                simplified = f"मैसूर नगर निगम ने '{req.issue_title}' ({req.area or 'मैसूर'}) समस्या के लिए '{action_desc}' कार्रवाई शुरू कर दी है।{(' ' + notes_text) if notes_text else ''}"
+                points = [f"कार्रवाई: {action_desc}", f"क्षेत्र: {req.area or 'मैसूर'}", "नागरिक ट्रैकिंग पेज पर प्रगति देख सकते हैं"]
+            else:
+                simplified = f"Update for residents: The municipal team has initiated '{action_desc}' for '{req.issue_title}' in {req.area or 'Mysuru'}.{(' ' + notes_text) if notes_text else ''}"
+                points = [action_desc, f"Location: {req.area or 'Mysuru'}", "Live progress visible on tracking timeline"]
+
+            return OfficialResponseDraftResponse(
+                official_response=official,
+                simplified_summary=simplified,
+                key_action_points=points,
+                is_fallback=True
+            )
+
+        if not settings.is_groq_configured or not self.groq_client:
+            return _heuristic_draft()
+
+        client = self.groq_client
+        system_prompt = get_prompt("official_response_draft")
+        user_content = (
+            f"Issue Title: {req.issue_title}\n"
+            f"Category: {req.category or 'General Civic Issue'}\n"
+            f"Area: {req.area or 'Mysuru'}\n"
+            f"Priority Level: {req.priority_level or 'medium'}\n"
+            f"Selected Official Action: {action_desc}\n"
+            f"Officer Notes: \"{notes_text or 'Standard municipal response'}\"\n"
+            f"Target Language for Citizen Explanation: {lang}\n"
+        )
+
+        try:
+            completion = client.chat.completions.create(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_content}
+                ],
+                model=settings.GROQ_MODEL,
+                temperature=0.2,
+                response_format={"type": "json_object"}
+            )
+            data = json.loads(completion.choices[0].message.content)
+            official = (data.get("official_response") or "").strip()
+            simplified = (data.get("simplified_summary") or "").strip()
+            if not official or not simplified:
+                return _heuristic_draft()
+            return OfficialResponseDraftResponse(
+                official_response=official,
+                simplified_summary=simplified,
+                key_action_points=[str(x) for x in (data.get("key_action_points") or [action_desc])[:4]],
+                is_fallback=False
+            )
+        except Exception as e:
+            logger.error(f"Official response draft error: {e}")
+            return _heuristic_draft()
+
+    def generate_ward_briefing(self, req: WardBriefingRequest) -> WardBriefingResponse:
+        """
+        Generates a grounded AI executive briefing over live Mysuru ward or city-wide civic data.
+        """
+        from app.services.supabase_service import supabase_service
+
+        target_area = (req.area or "Mysuru City-Wide").strip()
+        lang = req.language or "English"
+
+        try:
+            all_issues = supabase_service.list_civic_issues(status="all", limit=50)
+        except Exception as e:
+            logger.warning(f"Failed to load issues for ward briefing: {e}")
+            all_issues = []
+
+        if req.area and req.area.lower() not in ("all", "mysuru", "mysore", "mysuru city-wide"):
+            scoped = [i for i in all_issues if i.area and i.area.lower() == req.area.strip().lower()]
+        else:
+            scoped = all_issues
+
+        active_issues = [
+            i for i in scoped
+            if (i.status.value if hasattr(i.status, "value") else str(i.status)).lower() not in ("completed", "rejected")
+        ]
+        critical_issues = [
+            i for i in active_issues
+            if (i.priority_level.value if hasattr(i.priority_level, "value") else str(i.priority_level)).lower() == "critical"
+        ]
+        high_issues = [
+            i for i in active_issues
+            if (i.priority_level.value if hasattr(i.priority_level, "value") else str(i.priority_level)).lower() == "high"
+        ]
+
+        sorted_active = sorted(active_issues, key=lambda x: x.priority_score or 0, reverse=True)
+        top_items = [
+            {
+                "title": i.title,
+                "area": i.area,
+                "category": i.category,
+                "priority_level": i.priority_level.value if hasattr(i.priority_level, "value") else str(i.priority_level),
+                "priority_score": i.priority_score,
+                "status": i.status.value if hasattr(i.status, "value") else str(i.status),
+                "supporters": i.support_count
+            }
+            for i in sorted_active[:4]
+        ]
+
+        def _heuristic_briefing() -> WardBriefingResponse:
+            top_risks = [
+                f"{t['title']} ({t['area']}) — {t['priority_level'].upper()} ({t['priority_score']}/100)"
+                for t in top_items[:3]
+            ] or ["No active critical hazards currently logged."]
+
+            if "kannada" in lang.lower():
+                brief = f"{target_area} ವ್ಯಾಪ್ತಿಯಲ್ಲಿ ಪ್ರಸ್ತುತ {len(active_issues)} ಸಕ್ರಿಯ ನಾಗರಿಕ ಸಮಸ್ಯೆಗಳಿವೆ. ಇದರಲ್ಲಿ {len(critical_issues)} ಕ್ರಿಟಿಕಲ್ ಮತ್ತು {len(high_issues)} ಹೈ ಆದ್ಯತೆಯ ಪ್ರಕರಣಗಳಿವೆ."
+                focus = f"{top_items[0]['title']} ({top_items[0]['area']}) ಗೆ ಆದ್ಯತೆಯ ಮೇರೆಗೆ ಸಿಬ್ಬಂದಿ ನಿಯೋಜಿಸಿ." if top_items else "ನಿಯಮಿತ ವಾರ್ಡ್ ಪರಿಶೀಲನೆ ಮುಂದುವರಿಸಿ."
+            elif "hindi" in lang.lower():
+                brief = f"{target_area} में वर्तमान में {len(active_issues)} सक्रिय नागरिक समस्याएं हैं, जिनमें {len(critical_issues)} क्रिटिकल और {len(high_issues)} उच्च प्राथमिकता वाले मामले शामिल हैं।"
+                focus = f"सर्वप्रथम '{top_items[0]['title']}' ({top_items[0]['area']}) के त्वरित समाधान पर ध्यान दें।" if top_items else "नियमित वार्ड निगरानी जारी रखें।"
+            else:
+                brief = (
+                    f"{target_area} currently tracks {len(active_issues)} active civic issues, "
+                    f"including {len(critical_issues)} Critical and {len(high_issues)} High priority items requiring coordinated attention."
+                )
+                focus = (
+                    f"Prioritize field crew dispatch and public updates for '{top_items[0]['title']}' in {top_items[0]['area']} (Score {top_items[0]['priority_score']}/100)."
+                    if top_items else "Continue routine preventive ward inspections."
+                )
+
+            return WardBriefingResponse(
+                area=target_area,
+                executive_briefing=brief,
+                top_risks=top_risks,
+                recommended_focus=focus,
+                total_active=len(active_issues),
+                critical_count=len(critical_issues),
+                is_fallback=True
+            )
+
+        if not settings.is_groq_configured or not self.groq_client:
+            return _heuristic_briefing()
+
+        client = self.groq_client
+        system_prompt = get_prompt("ward_briefing")
+        user_content = (
+            f"Scope / Ward: {target_area}\n"
+            f"Viewer Role: {req.role or 'corporation'}\n"
+            f"Target Language: {lang}\n"
+            f"Live Counts: total_scoped={len(scoped)}, active={len(active_issues)}, critical={len(critical_issues)}, high={len(high_issues)}\n"
+            f"Top Priority Active Issues: {json.dumps(top_items, ensure_ascii=False)}\n"
+        )
+
+        try:
+            completion = client.chat.completions.create(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_content}
+                ],
+                model=settings.GROQ_MODEL,
+                temperature=0.2,
+                response_format={"type": "json_object"}
+            )
+            data = json.loads(completion.choices[0].message.content)
+            brief = (data.get("executive_briefing") or "").strip()
+            if not brief:
+                return _heuristic_briefing()
+            return WardBriefingResponse(
+                area=target_area,
+                executive_briefing=brief,
+                top_risks=[str(x) for x in (data.get("top_risks") or [])[:3]] or _heuristic_briefing().top_risks,
+                recommended_focus=data.get("recommended_focus") or _heuristic_briefing().recommended_focus,
+                total_active=len(active_issues),
+                critical_count=len(critical_issues),
+                is_fallback=False
+            )
+        except Exception as e:
+            logger.error(f"Ward briefing error: {e}")
+            return _heuristic_briefing()
 
 ai_service = AIService()

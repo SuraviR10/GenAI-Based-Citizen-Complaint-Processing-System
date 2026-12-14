@@ -1,7 +1,9 @@
-import React from 'react';
-import { Globe, Sparkles, HelpCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { Globe, Sparkles, Wand2, Lightbulb } from 'lucide-react';
 import { Textarea } from '../common/Textarea';
+import { Button } from '../common/Button';
 import { useLanguage } from '../../context/LanguageContext';
+import { api } from '../../lib/api';
 
 export interface Step1DescribeProps {
   description: string;
@@ -19,6 +21,25 @@ export const Step1Describe: React.FC<Step1DescribeProps> = ({
   error
 }) => {
   const { t } = useLanguage();
+  const [isEnhancing, setIsEnhancing] = useState(false);
+  const [suggestedDetails, setSuggestedDetails] = useState<string[]>([]);
+
+  const handleEnhanceWithAI = async () => {
+    if (!description.trim() || description.trim().length < 5 || isEnhancing) return;
+    setIsEnhancing(true);
+    try {
+      const res = await api.enhanceComplaintDraft({
+        original_text: description,
+        language
+      });
+      if (res.enhanced_text) {
+        onChangeDescription(res.enhanced_text);
+      }
+      setSuggestedDetails(res.suggested_missing_details || []);
+    } finally {
+      setIsEnhancing(false);
+    }
+  };
 
   const languageOptions = [
     { label: 'English', value: 'English' },
@@ -80,18 +101,57 @@ export const Step1Describe: React.FC<Step1DescribeProps> = ({
         </div>
       </div>
 
-      {/* Main Textarea */}
-      <Textarea
-        label={t.step1Title}
-        placeholder={t.step1Placeholder}
-        value={description}
-        onChange={(e) => onChangeDescription(e.target.value)}
-        error={error}
-        isRequired
-        style={{ minHeight: '160px', fontSize: '1rem' }}
-        maxCharacters={1000}
-        helperText={t.step1Subtitle}
-      />
+      {/* Main Textarea + AI Enhancement Action */}
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '6px' }}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            leftIcon={<Wand2 size={14} />}
+            isLoading={isEnhancing}
+            disabled={description.trim().length < 5}
+            onClick={handleEnhanceWithAI}
+          >
+            Enhance Draft with AI
+          </Button>
+        </div>
+
+        <Textarea
+          label={t.step1Title}
+          placeholder={t.step1Placeholder}
+          value={description}
+          onChange={(e) => onChangeDescription(e.target.value)}
+          error={error}
+          isRequired
+          style={{ minHeight: '160px', fontSize: '1rem' }}
+          maxCharacters={1000}
+          helperText={t.step1Subtitle}
+        />
+
+        {suggestedDetails.length > 0 && (
+          <div
+            style={{
+              marginTop: '10px',
+              padding: '10px 14px',
+              backgroundColor: '#eff6ff',
+              border: '1px solid #bfdbfe',
+              borderRadius: 'var(--radius-md)',
+              fontSize: '0.8rem',
+              color: '#1e40af'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, marginBottom: '4px' }}>
+              <Lightbulb size={14} /> AI Suggestions to Strengthen Your Report:
+            </div>
+            <ul style={{ margin: '0 0 0 18px', padding: 0 }}>
+              {suggestedDetails.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
 
       {/* AI Triage Note / Tips */}
       <div

@@ -176,21 +176,61 @@ def test_conversation_memory_and_guardrails():
 # ====================================================================
 
 def test_api_chat_endpoint():
-    """Tests POST /api/chat endpoint with auth headers."""
+    """Tests POST /api/chat endpoint with auth headers, area/name injection, and UI context."""
     response = client.post(
         "/api/chat",
         headers={
             "X-User-Id": "c1000000-0000-0000-0000-000000000001",
-            "X-User-Role": "citizen"
+            "X-User-Role": "citizen",
+            "X-User-Area": "Gokulam",
+            "X-User-Name": "Suresh Gowda"
         },
         json={
             "message": "What is happening with issues in Gokulam?",
-            "language": "English"
+            "language": "English",
+            "context": "Active route: /citizen/issues"
         }
     )
     assert response.status_code == 200
     data = response.json()
     assert "message" in data
+    assert len(data["message"]) > 10
     assert "sources" in data
     assert "actions" in data
     assert "conversation_id" in data
+
+
+def test_api_chat_corporation_and_worker_roles():
+    """Tests POST /api/chat across corporation and worker roles."""
+    corp_res = client.post(
+        "/api/chat",
+        headers={
+            "X-User-Id": "c9000000-0000-0000-0000-000000000001",
+            "X-User-Role": "corporation",
+            "X-User-Name": "Commissioner"
+        },
+        json={
+            "message": "Give me the critical triage issues and city-wide statistics.",
+            "language": "English",
+            "context": "Active route: /corporation"
+        }
+    )
+    assert corp_res.status_code == 200
+    assert len(corp_res.json()["message"]) > 10
+
+    worker_res = client.post(
+        "/api/chat",
+        headers={
+            "X-User-Id": "w1000000-0000-0000-0000-000000000001",
+            "X-User-Role": "worker",
+            "X-User-Area": "Kuvempunagar",
+            "X-User-Name": "Ramesh"
+        },
+        json={
+            "message": "What are my assigned tasks?",
+            "language": "English",
+            "context": "Active route: /worker"
+        }
+    )
+    assert worker_res.status_code == 200
+    assert len(worker_res.json()["message"]) > 10

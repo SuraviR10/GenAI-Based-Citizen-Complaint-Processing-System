@@ -34,6 +34,9 @@ export interface ChatRequest {
   conversation_id?: string;
   language?: string;
   context?: string;
+  role?: string;
+  area?: string;
+  user_id?: string;
 }
 
 export interface ChatResponse {
@@ -46,10 +49,72 @@ export interface ChatResponse {
 
 export class ChatbotApiService {
   async sendMessage(data: ChatRequest): Promise<ChatResponse> {
-    return api.request<ChatResponse>('/api/chat', {
-      method: 'POST',
-      body: JSON.stringify(data)
-    });
+    try {
+      return await api.request<ChatResponse>('/api/chat', {
+        method: 'POST',
+        body: JSON.stringify({
+          message: data.message,
+          conversation_id: data.conversation_id,
+          language: data.language,
+          context: data.context
+        })
+      });
+    } catch {
+      // Fallback to live Supabase + assistant endpoint when /api/chat is unreachable
+      const lang = data.language || 'English';
+      const role = data.role || 'citizen';
+      const area = data.area || 'Gokulam';
+      const convId = data.conversation_id || `conv_fallback_${Date.now()}`;
+
+      try {
+        const [assistRes, issues] = await Promise.all([
+          api.askCivicAssistant({
+            query: data.message,
+            context: data.context,
+            language: lang,
+            role,
+            area,
+            user_id: data.user_id
+          }),
+          api.listIssues({ area, status: 'all', limit: 5 }).catch(() => [])
+        ]);
+
+        let message = assistRes.answer;
+        if (issues.length > 0 && /area|issue|near|problem|gokulam|ward|ಪ್ರದೇಶ|ಸಮಸ್ಯೆ|समस्या|क्षेत्र/i.test(data.message)) {
+          const topList = issues.slice(0, 3).map(i => `• ${i.title} (${i.priority_level.toUpperCase()}, ${i.status})`).join('\n');
+          message = `${message}\n\nLive issues in ${area}:\n${topList}`;
+        }
+
+        const actions: ChatAction[] = (assistRes.helpful_links || []).slice(0, 2).map((url, idx) => ({
+          type: 'navigate',
+          label: assistRes.suggested_actions?.[idx] || 'Open Page',
+          url: url.startsWith('/') ? url : `/${url}`
+        }));
+
+        return {
+          message,
+          language: assistRes.language || lang,
+          sources: [{ type: 'database', label: `Live ${area} Civic Records`, status: 'success' }],
+          actions,
+          conversation_id: convId
+        };
+      } catch {
+        return {
+          message: lang === 'Kannada'
+            ? `ನಮಸ್ಕಾರ! ${area} ದ ಸಾರ್ವಜನಿಕ ಸಮಸ್ಯೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲು ಅಥವಾ ಹೊಸ ದೂರು ದಾಖಲಿಸಲು ಕೆಳಗಿನ ಆಯ್ಕೆಗಳನ್ನು ಬಳಸಿ.`
+            : lang === 'Hindi'
+            ? `नमस्ते! ${area} की नागरिक समस्याओं को देखने या नई शिकायत दर्ज करने के लिए नीचे दिए गए विकल्पों का उपयोग करें।`
+            : `Hello! You can browse live civic issues in ${area} or submit a new report using the quick actions below.`,
+          language: lang,
+          sources: [{ type: 'system', label: 'CivicConnect Local Assistant' }],
+          actions: [
+            { type: 'navigate', label: '📝 Report a Problem', url: '/citizen/report' },
+            { type: 'navigate', label: '📋 Explore Issues', url: '/citizen/issues' }
+          ],
+          conversation_id: convId
+        };
+      }
+    }
   }
 
   async resetConversation(conversation_id: string): Promise<void> {

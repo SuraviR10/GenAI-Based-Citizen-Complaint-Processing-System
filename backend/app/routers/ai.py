@@ -5,7 +5,13 @@ from app.models.ai import (
     FollowUpRequest,
     FollowUpResponse,
     ResponseSimplificationRequest,
-    ResponseSimplificationResponse
+    ResponseSimplificationResponse,
+    ComplaintEnhanceRequest,
+    ComplaintEnhanceResponse,
+    OfficialResponseDraftRequest,
+    OfficialResponseDraftResponse,
+    WardBriefingRequest,
+    WardBriefingResponse
 )
 from app.services.ai_service import ai_service
 
@@ -195,6 +201,56 @@ async def ask_civic_assistant(req: dict):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error processing assistant query: {str(e)}"
+        )
+
+
+@router.post("/enhance-complaint", response_model=ComplaintEnhanceResponse)
+async def enhance_complaint_draft(req: ComplaintEnhanceRequest):
+    """
+    POST /api/ai/enhance-complaint
+    Rewrites a rough citizen draft into a clear, actionable municipal complaint without fabricating facts.
+    """
+    if not req.original_text or not req.original_text.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Draft complaint text cannot be empty."
+        )
+    try:
+        return ai_service.enhance_complaint_draft(req)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error enhancing complaint draft: {str(e)}"
+        )
+
+
+@router.post("/draft-official-response", response_model=OfficialResponseDraftResponse)
+async def draft_official_response(req: OfficialResponseDraftRequest):
+    """
+    POST /api/ai/draft-official-response
+    Drafts a formal municipal notice alongside a plain-language citizen explanation.
+    """
+    try:
+        return ai_service.draft_official_response(req)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error drafting official response: {str(e)}"
+        )
+
+
+@router.post("/ward-briefing", response_model=WardBriefingResponse)
+async def generate_ward_briefing(req: WardBriefingRequest):
+    """
+    POST /api/ai/ward-briefing
+    Generates a live-data-grounded AI executive briefing for a Mysuru ward or city-wide operations.
+    """
+    try:
+        return ai_service.generate_ward_briefing(req)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error generating ward briefing: {str(e)}"
         )
 
 

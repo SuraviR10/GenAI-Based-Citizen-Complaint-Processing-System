@@ -25,6 +25,7 @@ import { WorkerSelectorModal } from '../../components/corporation/WorkerSelector
 import { ResponseComposerModal } from '../../components/corporation/ResponseComposerModal';
 import { StatusTransitionModal } from '../../components/corporation/StatusTransitionModal';
 import { Button } from '../../components/common/Button';
+import { AIWardBriefingCard } from '../../components/common/AIWardBriefingCard';
 import { useToast } from '../../context/ToastContext';
 
 export const CorporationDashboard: React.FC = () => {
@@ -129,6 +130,9 @@ export const CorporationDashboard: React.FC = () => {
           </Link>
         </div>
       </div>
+
+      {/* AI Executive Operations Briefing */}
+      <AIWardBriefingCard role="corporation" title="AI Municipal Operations Briefing" />
 
       {/* Urgent Unassigned Alert Banner */}
       {unassignedUrgentCount > 0 && (

@@ -528,4 +528,61 @@ def test_submitted_description_summarization_and_consolidation():
     assert len(detail_after["ai_summary"]) > 15
 
 
+def test_new_genai_features_enhance_draft_and_briefing():
+    """Validates POST /api/ai/enhance-complaint, /api/ai/draft-official-response, and /api/ai/ward-briefing."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+
+    # 1. Enhance citizen complaint draft
+    enh_res = client.post(
+        "/api/ai/enhance-complaint",
+        json={
+            "original_text": "big pothole near school bikes falling very bad since 2 weeks",
+            "language": "English",
+            "area": "Gokulam"
+        }
+    )
+    assert enh_res.status_code == 200
+    e_data = enh_res.json()
+    assert len(e_data["enhanced_text"]) > 20
+    assert isinstance(e_data["suggested_missing_details"], list)
+
+    # 2. Draft official corporation response + simplified citizen explanation
+    draft_res = client.post(
+        "/api/ai/draft-official-response",
+        json={
+            "issue_title": "Severe Pothole near Gokulam School",
+            "category": "Roads & Footpaths",
+            "area": "Gokulam",
+            "priority_level": "critical",
+            "action_type": "crew_dispatched",
+            "notes": "Asphalt repair team assigned within 24 hours",
+            "target_language": "English"
+        }
+    )
+    assert draft_res.status_code == 200
+    d_data = draft_res.json()
+    assert len(d_data["official_response"]) > 20
+    assert len(d_data["simplified_summary"]) > 20
+    assert len(d_data["key_action_points"]) >= 1
+
+    # 3. Ward / operations executive briefing
+    brief_res = client.post(
+        "/api/ai/ward-briefing",
+        json={
+            "area": "Gokulam",
+            "role": "corporation",
+            "language": "English"
+        }
+    )
+    assert brief_res.status_code == 200
+    b_data = brief_res.json()
+    assert b_data["executive_briefing"]
+    assert len(b_data["top_risks"]) >= 1
+    assert b_data["recommended_focus"]
+
+
+
 

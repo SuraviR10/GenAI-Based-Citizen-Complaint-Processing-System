@@ -16,10 +16,11 @@ import { NearbyIssuesSection } from '../../components/dashboard/NearbyIssuesSect
 import { RecentUpdatesSection, RecentUpdateItem } from '../../components/dashboard/RecentUpdatesSection';
 import { QuickActionGrid } from '../../components/dashboard/QuickActionGrid';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
+import { AIWardBriefingCard } from '../../components/common/AIWardBriefingCard';
 
 export const CitizenDashboard: React.FC = () => {
   const { user, profile } = useAuth();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const navigate = useNavigate();
 
   const [stats, setStats] = useState<CitizenDashboardStats>({
@@ -86,6 +87,13 @@ export const CitizenDashboard: React.FC = () => {
       <HeroBanner
         userName={profile?.full_name}
         userArea={profile?.area || stats.user_area}
+      />
+
+      {/* AI Ward Briefing */}
+      <AIWardBriefingCard
+        area={profile?.area || stats.user_area}
+        role="citizen"
+        language={language}
       />
 
       {/* Real Statistics Row */}

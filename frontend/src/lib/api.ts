@@ -22,8 +22,8 @@ import {
 import { supabase } from './supabase';
 
 const rawApiBase = import.meta.env.VITE_API_BASE_URL;
-const API_BASE = (rawApiBase && rawApiBase.trim() !== '') 
-  ? rawApiBase.trim().replace(/\/$/, '') 
+const API_BASE = (rawApiBase && rawApiBase.trim() !== '')
+  ? rawApiBase.trim().replace(/\/$/, '')
   : (import.meta.env.PROD ? '' : 'http://localhost:8000');
 
 function normalizeDuration(d?: string): string {
@@ -49,21 +49,28 @@ class ApiClient {
 
     try {
       const { data } = await supabase.auth.getSession();
-      if (data?.session?.access_token) {
-        authHeaders['Authorization'] = `Bearer ${data.session.access_token}`;
+      const session = data?.session;
+      const notExpired = session?.expires_at ? (session.expires_at * 1000 > Date.now() + 5000) : true;
+      if (session?.access_token && notExpired) {
+        authHeaders['Authorization'] = `Bearer ${session.access_token}`;
       }
-      if (data?.session?.user?.id) {
-        authHeaders['X-User-Id'] = data.session.user.id;
-        authHeaders['X-User-Role'] = data.session.user.user_metadata?.role || 'citizen';
-      } else {
-        const localProf = localStorage.getItem('civicconnect_auth_profile');
-        if (localProf) {
-          const parsed = JSON.parse(localProf);
-          if (parsed?.id) {
-            authHeaders['X-User-Id'] = parsed.id;
-            authHeaders['X-User-Role'] = parsed.role || 'citizen';
-          }
+      if (session?.user?.id) {
+        authHeaders['X-User-Id'] = session.user.id;
+        authHeaders['X-User-Role'] = session.user.user_metadata?.role || 'citizen';
+        if (session.user.user_metadata?.area) authHeaders['X-User-Area'] = session.user.user_metadata.area;
+        if (session.user.user_metadata?.full_name) authHeaders['X-User-Name'] = session.user.user_metadata.full_name;
+      }
+
+      const localProf = localStorage.getItem('civicconnect_auth_profile');
+      if (localProf) {
+        const parsed = JSON.parse(localProf);
+        if (parsed?.id && !authHeaders['X-User-Id']) {
+          authHeaders['X-User-Id'] = parsed.id;
         }
+        if (parsed?.role) authHeaders['X-User-Role'] = parsed.role;
+        if (parsed?.area) authHeaders['X-User-Area'] = parsed.area;
+        if (parsed?.full_name) authHeaders['X-User-Name'] = parsed.full_name;
+        if (parsed?.department) authHeaders['X-User-Department'] = parsed.department;
       }
     } catch {
       // Ignore session retrieval error in offline/preview
@@ -124,14 +131,12 @@ class ApiClient {
       const text = textClean.toLowerCase();
 
       // ── NON-CIVIC PATTERN DETECTION ──
-      const greetingPatterns = [
-        /^(hi|hello|hey|test|testing|asdf|qwerty|zzz|aaa|bbb|yo|sup|hola)\b/,
-        /\b(how are you|who are you|what is your name|tell me a joke|sing a song|good morning|good evening)\b/
-      ];
       const nonCivicPatterns = [
+        /^(hi|hello|hey|test|testing|asdf|qwerty|zzz|aaa|bbb|yo|sup|hola)\b/,
         /\b(girlfriend|boyfriend|love story|breakup|dating|marry|husband|wife|divorce|crush)\b/,
         /\b(homework|essay on|write code|python script|solve this math|2\+2|calculate|exam|algebra)\b/,
         /\b(restaurant food|ordered pizza|burger|zomato|swiggy|uber eats|movie review|cricket score|buy bitcoin|crypto|stock market|soup was cold)\b/,
+        /\b(how are you|who are you|what is your name|tell me a joke|sing a song|good morning|good evening)\b/,
         /\b(iphone|android|smartphone|phone screen|display screen|screen cracked|screen replacement|cracked screen|mobile charger|charger|wifi router|pc gaming|playstation|xbox|netflix|youtube channel|laptop)\b/,
         /\b(buy car|sell bike|flipkart delivery|amazon parcel|courier delay|shoes|clothes|online delivery|shopping|delivery order)\b/,
         /\b(weather forecast|recipe|cook|bake|restaurant|hotel booking|flight ticket|train ticket|movie ticket)\b/,
@@ -141,7 +146,6 @@ class ApiClient {
         /(पिज़्ज़ा|ऑर्डर|होटल|ज़ोमैटो|स्वीगी|मोबाइल|लैपटॉप|चार्जर|स्क्रीन|फोन|सिनेमा|गाना|नमस्ते|कैसे हो|क्रिकेट|शॉपिंग|डिलीवर)/
       ];
       const isPatternMatch = nonCivicPatterns.some(pat => pat.test(text));
-      const isGreetingOnly = greetingPatterns.some(pat => pat.test(text));
 
       // ── GIBBERISH & REPETITION CHECKS ──
       const cleanedAlpha = text.replace(/[^a-zA-Z]/g, '');
@@ -175,7 +179,7 @@ class ApiClient {
       const hasCivicTerm = civicKeywords.some(kw => text.includes(kw));
 
       // ── REJECTION DECISION ──
-      if (isTooShort || isRepetitive || isGibberish || isPatternMatch || !hasCivicTerm || (isGreetingOnly && !hasCivicTerm)) {
+      if (isTooShort || isRepetitive || isGibberish || isPatternMatch || !hasCivicTerm) {
         // Detect language for localized rejection message
         let detectedLang = data.language || 'English';
         if (/[\u0C80-\u0CFF]/.test(textClean)) detectedLang = 'Kannada';
@@ -235,7 +239,7 @@ class ApiClient {
 
       const hasAccident = Boolean(data.accident_reported || text.includes('accident') || text.includes('injury') || text.includes('fall') || text.includes('hospital') || text.includes('fell') || text.includes('skid'));
       const isUrgent = hasAccident || text.includes('urgent') || text.includes('immediate') || text.includes('danger') || text.includes('live wire') || text.includes('sparking');
-      
+
       let severity = 3;
       if (hasAccident || text.includes('severe') || text.includes('danger')) severity = 5;
       else if (isUrgent || text.includes('bad') || text.includes('huge') || text.includes('broken')) severity = 4;
@@ -441,6 +445,107 @@ class ApiClient {
     }
   }
 
+  async enhanceComplaintDraft(data: {
+    original_text: string;
+    language?: string;
+    area?: string;
+    landmark?: string;
+  }): Promise<{
+    enhanced_text: string;
+    detected_language: string;
+    suggested_missing_details: string[];
+    is_fallback: boolean;
+  }> {
+    try {
+      return await this.request('/api/ai/enhance-complaint', {
+        method: 'POST',
+        body: JSON.stringify(data)
+      });
+    } catch {
+      const cleaned = data.original_text.trim().replace(/\.+$/, '');
+      const loc = [data.landmark, data.area].filter(Boolean).join(', ');
+      return {
+        enhanced_text: `Municipal service request${loc ? ` near ${loc}` : ''}: ${cleaned}. Residents request timely inspection and remediation.`,
+        detected_language: data.language || 'English',
+        suggested_missing_details: [
+          'Nearest prominent landmark or street junction',
+          'Approximate duration of the issue',
+          'Any safety risk to commuters or pedestrians'
+        ],
+        is_fallback: true
+      };
+    }
+  }
+
+  async draftOfficialResponse(data: {
+    issue_title: string;
+    category?: string;
+    area?: string;
+    priority_level?: string;
+    action_type: string;
+    notes?: string;
+    target_language?: string;
+  }): Promise<{
+    official_response: string;
+    simplified_summary: string;
+    key_action_points: string[];
+    is_fallback: boolean;
+  }> {
+    try {
+      return await this.request('/api/ai/draft-official-response', {
+        method: 'POST',
+        body: JSON.stringify(data)
+      });
+    } catch {
+      const actionMap: Record<string, string> = {
+        inspection_scheduled: 'Field Inspection Scheduled',
+        work_order: 'Repair Work Order Issued',
+        crew_dispatched: 'Maintenance Crew Dispatched On-Site',
+        completed_verified: 'Remediation Completed & Verified'
+      };
+      const label = actionMap[data.action_type] || 'Municipal Action Initiated';
+      const notePart = data.notes?.trim() ? ` Notes: ${data.notes.trim()}` : '';
+      return {
+        official_response: `Mysuru City Corporation (${data.category || 'Engineering Division'}) — ${label} for '${data.issue_title}' in ${data.area || 'Mysuru'}.${notePart}`,
+        simplified_summary: `Update for residents: The municipal team has initiated '${label}' for '${data.issue_title}' in ${data.area || 'Mysuru'}.${notePart}`,
+        key_action_points: [label, `Location: ${data.area || 'Mysuru'}`],
+        is_fallback: true
+      };
+    }
+  }
+
+  async generateWardBriefing(data: {
+    area?: string;
+    role?: string;
+    language?: string;
+  }): Promise<{
+    area: string;
+    executive_briefing: string;
+    top_risks: string[];
+    recommended_focus: string;
+    total_active: number;
+    critical_count: number;
+    is_fallback: boolean;
+  }> {
+    try {
+      return await this.request('/api/ai/ward-briefing', {
+        method: 'POST',
+        body: JSON.stringify(data)
+      });
+    } catch {
+      const areaLabel = data.area || 'Mysuru City-Wide';
+      return {
+        area: areaLabel,
+        executive_briefing: `${areaLabel} civic operations are being tracked in real time across citizen reports, priority triage, and field crew assignments.`,
+        top_risks: ['Monitor critical and high-priority safety hazards', 'Prioritize multi-complaint corroborated wards'],
+        recommended_focus: `Review unassigned high-priority issues in ${areaLabel}.`,
+        total_active: 0,
+        critical_count: 0,
+        is_fallback: true
+      };
+    }
+  }
+
   // ====================================================================
   // CIVIC ISSUES (WITH DIRECT SUPABASE QUERYING & MUTATIONS)
   // ====================================================================
@@ -476,7 +581,7 @@ class ApiClient {
       if (params.status && params.status !== 'all') q = q.eq('status', params.status);
       if (params.priority && params.priority !== 'all') q = q.eq('priority_level', params.priority);
       if (params.search) q = q.or(`title.ilike.%${params.search}%,description.ilike.%${params.search}%`);
-      
+
       if (params.sort === 'priority') {
         q = q.order('priority_score', { ascending: false });
       } else {
@@ -818,7 +923,7 @@ class ApiClient {
           area: data.area || 'Mysuru',
           updated_at: now
         }, { onConflict: 'id' });
-      } catch {}
+      } catch { }
 
       const dur = normalizeDuration(data.duration);
 
@@ -875,7 +980,7 @@ class ApiClient {
           update_type: 'report',
           created_at: now
         });
-      } catch {}
+      } catch { }
 
       // Insert Support
       try {
@@ -885,7 +990,7 @@ class ApiClient {
           citizen_id: data.citizen_id,
           created_at: now
         });
-      } catch {}
+      } catch { }
 
       return {
         success: true,
@@ -1079,7 +1184,7 @@ class ApiClient {
             citizen_id: data.citizen_id,
             created_at: now
           }, { onConflict: 'issue_id,citizen_id' });
-        } catch {}
+        } catch { }
       }
 
       return {
@@ -1363,7 +1468,7 @@ class ApiClient {
           update_type: 'assignment',
           created_at: now
         });
-      } catch {}
+      } catch { }
 
       return {
         success: true,
@@ -1407,7 +1512,7 @@ class ApiClient {
           update_type: data.status,
           created_at: now
         });
-      } catch {}
+      } catch { }
 
       return {
         success: true,
@@ -1654,7 +1759,7 @@ class ApiClient {
           evidence_url: data.evidence_url || null,
           created_at: now
         });
-      } catch {}
+      } catch { }
 
       return {
         success: true,
@@ -1689,7 +1794,7 @@ class ApiClient {
           evidence_url: data.evidence_url || null,
           created_at: now
         });
-      } catch {}
+      } catch { }
 
       return {
         success: true,
@@ -1727,7 +1832,7 @@ class ApiClient {
           evidence_url: data.evidence_url || null,
           created_at: now
         });
-      } catch {}
+      } catch { }
 
       if (data.evidence_url) {
         try {
@@ -1741,7 +1846,7 @@ class ApiClient {
             description: `Completion photo: ${data.completion_notes}`,
             created_at: now
           });
-        } catch {}
+        } catch { }
       }
 
       return {
@@ -1777,7 +1882,7 @@ class ApiClient {
           file_type: data.file_type || 'image/jpeg',
           created_at: now
         });
-      } catch {}
+      } catch { }
 
       return {
         success: true,

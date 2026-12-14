@@ -20,7 +20,10 @@ class AuthUser(BaseModel):
 async def get_current_user(
     authorization: Optional[str] = Header(None, description="Bearer <token>"),
     x_user_id: Optional[str] = Header(None, description="Optional authenticated user ID for preview/local environments"),
-    x_user_role: Optional[str] = Header(None, description="Optional user role for preview/local environments")
+    x_user_role: Optional[str] = Header(None, description="Optional user role for preview/local environments"),
+    x_user_area: Optional[str] = Header(None, description="Optional user locality/ward for preview/local environments"),
+    x_user_name: Optional[str] = Header(None, description="Optional user display name for preview/local environments"),
+    x_user_department: Optional[str] = Header(None, description="Optional user department for preview/local environments")
 ) -> AuthUser:
     """
     Extracts and verifies the current authenticated user from Supabase JWT token or request headers.
@@ -83,8 +86,9 @@ async def get_current_user(
             id=x_user_id,
             email=f"{x_user_id}@civicconnect.org",
             role=role,
-            full_name=f"User {x_user_id[:8]}",
-            area="Gokulam"
+            full_name=x_user_name or f"User {x_user_id[:8]}",
+            department=x_user_department,
+            area=x_user_area or "Gokulam"
         )
 
     # If in local preview mode without explicit token or header, return an unauthenticated response or default citizen if public

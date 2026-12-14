@@ -120,79 +120,103 @@ class ChatbotService:
         client = self.groq_client
         permitted_tools = ToolRegistry.get_tools_for_role(user.role)
 
+        context_line = f"Current UI Context / Page: {context}\n" if context else ""
         system_instruction = (
             f"You are the official CivicConnect AI Assistant for Mysuru Municipal Corporation (MCC).\n"
             f"User Role: {user.role.upper()}\n"
             f"User Name: {user.full_name or 'Resident'}\n"
             f"User Locality / Ward: {user.area or 'Gokulam'}\n"
             f"User Department: {user.department or 'General'}\n"
+            f"{context_line}"
             f"Requested Language: {language}\n\n"
             f"STRICT CIVIC OPERATING RULES:\n"
             f"1. You MUST call tools whenever real application data is needed (e.g. issues, complaints, tasks, priority factors, support counts, search).\n"
             f"2. ZERO HALLUCINATION RULE: NEVER invent complaint IDs, issue titles, supporter numbers, or completion dates. Only state factual data returned by tools.\n"
             f"3. Always respond strictly in the requested language: English, Kannada (ಕನ್ನಡ), or Hindi (हिन्दी).\n"
             f"4. If no records are found, clearly state that in a friendly, helpful tone.\n"
+            f"5. Format responses as short, readable paragraphs or compact bullet points (avoid wide Markdown tables).\n"
         )
 
-        messages_payload = [{"role": "system", "content": system_instruction}]
+        messages_payload: List[Dict[str, Any]] = [{"role": "system", "content": system_instruction}]
         
         # Add conversation history
         for m in self.memory.get_history(conversation_id)[-6:]:
             messages_payload.append(m)
 
-        # Initial call to Groq with permitted tools
-        response = client.chat.completions.create(
-            model=settings.GROQ_MODEL,
-            messages=messages_payload,
-            tools=permitted_tools,
-            tool_choice="auto",
-            temperature=0.2
-        )
-
-        choice = response.choices[0]
-        response_msg = choice.message
         executed_tool_results: List[Dict[str, Any]] = []
+        raw_text = ""
 
-        # Check if the LLM decided to call tools
-        if response_msg.tool_calls:
-            # Append model's tool call message
-            messages_payload.append(response_msg)
+        # Execute up to 2 tool-calling iterations cleanly
+        for step in range(2):
+            response = client.chat.completions.create(
+                messages=messages_payload,
+                model=settings.GROQ_MODEL,
+                tools=permitted_tools,
+                tool_choice="auto",
+                temperature=0.2
+            )
+            response_msg = response.choices[0].message
 
-            # Execute each requested tool
-            for tc in response_msg.tool_calls:
-                fn_name = tc.function.name
-                try:
-                    fn_args = json.loads(tc.function.arguments) if tc.function.arguments else {}
-                except Exception:
-                    fn_args = {}
-
-                # Execute with strict authorization
-                tool_output = ToolRegistry.execute_tool(
-                    tool_name=fn_name,
-                    arguments=fn_args,
-                    user_id=user.id,
-                    user_role=user.role,
-                    user_area=user.area
-                )
-                executed_tool_results.append(tool_output)
-
-                # Append tool result to messages
+            if response_msg.tool_calls:
                 messages_payload.append({
-                    "role": "tool",
-                    "tool_call_id": tc.id,
-                    "name": fn_name,
-                    "content": json.dumps(tool_output, ensure_ascii=False)
+                    "role": "assistant",
+                    "content": response_msg.content or "",
+                    "tool_calls": [
+                        {
+                            "id": tc.id,
+                            "type": "function",
+                            "function": {
+                                "name": tc.function.name,
+                                "arguments": tc.function.arguments or "{}"
+                            }
+                        }
+                        for tc in response_msg.tool_calls
+                    ]
                 })
 
-            # Call Groq again to synthesize grounded response from tool outputs
+                for tc in response_msg.tool_calls:
+                    fn_name = tc.function.name
+                    try:
+                        fn_args = json.loads(tc.function.arguments) if tc.function.arguments else {}
+                    except Exception:
+                        fn_args = {}
+
+                    tool_output = ToolRegistry.execute_tool(
+                        tool_name=fn_name,
+                        arguments=fn_args,
+                        user_id=user.id,
+                        user_role=user.role,
+                        user_area=user.area
+                    )
+                    executed_tool_results.append(tool_output)
+
+                    messages_payload.append({
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "name": fn_name,
+                        "content": json.dumps(tool_output, ensure_ascii=False)
+                    })
+            else:
+                raw_text = response_msg.content or ""
+                break
+
+        # If loop ended after tool calls without a final text response, synthesize now without tools
+        if not raw_text and executed_tool_results:
             final_response = client.chat.completions.create(
                 model=settings.GROQ_MODEL,
                 messages=messages_payload,
                 temperature=0.2
             )
             raw_text = final_response.choices[0].message.content or ""
-        else:
-            raw_text = response_msg.content or ""
+
+        if not raw_text.strip():
+            return self._chat_with_direct_tool_execution(
+                message=message,
+                user=user,
+                conversation_id=conversation_id,
+                language=language,
+                context=context
+            )
 
         # Validate and structure response
         result = ResponseValidator.sanitize_and_build_actions(

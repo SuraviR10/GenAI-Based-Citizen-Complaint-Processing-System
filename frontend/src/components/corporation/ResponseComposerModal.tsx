@@ -5,10 +5,9 @@ import {
   Sparkles, 
   Eye, 
   Lock, 
-  Globe, 
   Send, 
   AlertCircle, 
-  CheckCircle2 
+  Wand2
 } from 'lucide-react';
 import { CivicIssue } from '../../lib/types';
 import { api } from '../../lib/api';
@@ -30,12 +29,37 @@ export const ResponseComposerModal: React.FC<ResponseComposerModalProps> = ({
   const [officialText, setOfficialText] = useState<string>('');
   const [visibility, setVisibility] = useState<'public' | 'internal'>('public');
   const [language, setLanguage] = useState<string>('English');
+  const [actionType, setActionType] = useState<string>('work_order');
+  const [draftNotes, setDraftNotes] = useState<string>('');
+  const [isDraftingAi, setIsDraftingAi] = useState<boolean>(false);
   const [aiPreview, setAiPreview] = useState<string | null>(null);
   const [isGeneratingAi, setIsGeneratingAi] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen || !issue) return null;
+
+  const handleDraftWithAI = async () => {
+    setIsDraftingAi(true);
+    setError(null);
+    try {
+      const res = await api.draftOfficialResponse({
+        issue_title: issue.title,
+        category: issue.category,
+        area: issue.area,
+        priority_level: issue.priority_level,
+        action_type: actionType,
+        notes: draftNotes,
+        target_language: language
+      });
+      setOfficialText(res.official_response);
+      setAiPreview(res.simplified_summary);
+    } catch (err: any) {
+      setError(err.message || 'AI response drafting failed.');
+    } finally {
+      setIsDraftingAi(false);
+    }
+  };
 
   const handleGenerateAiPreview = async () => {
     if (!officialText.trim()) {
@@ -237,6 +261,73 @@ export const ResponseComposerModal: React.FC<ResponseComposerModalProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* AI Official Statement Drafter */}
+          <div
+            style={{
+              marginBottom: '1.25rem',
+              padding: '12px 14px',
+              borderRadius: '10px',
+              backgroundColor: '#f0fdfa',
+              border: '1px solid #99f6e4'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f766e', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                <Wand2 size={14} /> AI Official Notice Drafter
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                leftIcon={<Sparkles size={13} />}
+                isLoading={isDraftingAi}
+                onClick={handleDraftWithAI}
+              >
+                Draft Notice &amp; Summary
+              </Button>
+            </div>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' }}>
+              {[
+                { id: 'inspection_scheduled', label: 'Inspection Scheduled' },
+                { id: 'work_order', label: 'Work Order Issued' },
+                { id: 'crew_dispatched', label: 'Crew Dispatched' },
+                { id: 'completed_verified', label: 'Completed & Verified' }
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setActionType(opt.id)}
+                  style={{
+                    padding: '4px 9px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    borderRadius: '9999px',
+                    border: actionType === opt.id ? '1.5px solid #0d9488' : '1px solid #cbd5e1',
+                    backgroundColor: actionType === opt.id ? '#0d9488' : '#ffffff',
+                    color: actionType === opt.id ? '#ffffff' : '#334155',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={draftNotes}
+              onChange={(e) => setDraftNotes(e.target.value)}
+              placeholder="Optional crew/timeline notes (e.g. asphalt crew arriving within 24 hours)..."
+              style={{
+                width: '100%',
+                padding: '7px 10px',
+                borderRadius: '6px',
+                border: '1px solid #cbd5e1',
+                fontSize: '0.8rem',
+                backgroundColor: '#ffffff'
+              }}
+            />
           </div>
 
           {/* Official Statement Text */}
