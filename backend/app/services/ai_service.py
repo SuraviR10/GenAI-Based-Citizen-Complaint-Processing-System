@@ -122,13 +122,11 @@ class AIService:
         text_clean = (req.original_text or "").strip()
         text_lower = text_clean.lower()
 
-        # Non-civic pattern detection
+        # Non-civic pattern detection (greetings without civic keywords are rejected by `not has_civic_term`)
         non_civic_patterns = [
-            r"^(hi|hello|hey|test|testing|asdf|qwerty|zzz|aaa|bbb|yo|sup|hola)\b",
             r"\b(girlfriend|boyfriend|love story|breakup|dating|marry|husband|wife|divorce|crush)\b",
             r"\b(homework|essay on|write code|python script|solve this math|2\+2|calculate|exam|algebra)\b",
             r"\b(restaurant food|ordered pizza|burger|zomato|swiggy|uber eats|movie review|cricket score|buy bitcoin|crypto|stock market|soup was cold)\b",
-            r"\b(how are you|who are you|what is your name|tell me a joke|sing a song|good morning|good evening)\b",
             r"\b(iphone|android|smartphone|phone screen|display screen|screen cracked|screen replacement|cracked screen|mobile charger|charger|wifi router|pc gaming|playstation|xbox|netflix|youtube channel|laptop)\b",
             r"\b(buy car|sell bike|flipkart delivery|amazon parcel|courier delay|shoes|clothes|online delivery|shopping|delivery order)\b",
             r"(ಪಿಜ್ಜಾ|ಆರ್ಡರ್|ಹೋಟೆಲ್|ಜೊಮ್ಯಾಟೊ|ಸ್ವಿಗ್ಗಿ|ಮೊಬೈಲ್|ಲ್ಯಾಪ್‌ಟಾಪ್|ಚಾರ್ಜರ್|ಸ್ಕ್ರೀನ್|ಫೋನ್|ಸಿನಿಮಾ|ಹಾಡು|ಹಲೋ|ಹೇಗಿದ್ದೀರಾ)",
@@ -169,7 +167,7 @@ class AIService:
             detected_language = "Hindi"
 
         # Check for non-civic input rejection
-        if (is_too_short or is_repetitive or is_gibberish or is_pattern_match or not has_civic_term):
+        if is_too_short or is_repetitive or is_gibberish or is_pattern_match or not has_civic_term:
             rejection_msg = (
                 "This does not appear to be a civic or municipal infrastructure issue. "
                 "CivicConnect AI is dedicated to public problems such as damaged roads, broken streetlights, sewage leaks, "

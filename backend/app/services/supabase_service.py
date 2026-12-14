@@ -2759,59 +2759,106 @@ class SupabaseService:
 
         raise ValueError(f"Task with ID {task_id_or_issue_id} not found.")
 
-    def record_worker_inspection(self, issue_id: str, req: WorkerInspectionRequest) -> Dict[str, Any]:
-        """
-        POST /api/worker/tasks/{id}/inspection
-        Records site inspection notes, updates status to 'inspection', attaches optional photo evidence.
-        """
-        now = datetime.now(timezone.utc)
-        worker = self.get_worker_details(req.worker_id)
-        valid_worker_id = _to_valid_uuid(req.worker_id)
+    def resolve_issue_id(self, task_or_issue_id: str) -> str:
+        """Resolves either an assignment ID or an issue ID to its canonical civic issue ID."""
+        if not task_or_issue_id:
+            return task_or_issue_id
+        if task_or_issue_id in self._memory_issues:
+            return task_or_issue_id
+        asg = self._memory_assignments.get(task_or_issue_id)
+        if asg and asg.get("issue_id"):
+            return asg["issue_id"]
+        for asg_item in self._memory_assignments.values():
+            if asg_item.get("id") == task_or_issue_id and asg_item.get("issue_id"):
+                return asg_item["issue_id"]
+        if settings.is_supabase_configured:
+            try:
+                supabase = get_supabase()
+                res = supabase.table("assignments").select("issue_id").eq("id", task_or_issue_id).execute()
+                if res.data and res.data[0].get("issue_id"):
+                    return res.data[0]["issue_id"]
+            except Exception as e:
+                logger.warning(f"Failed to resolve assignment ID {task_or_issue_id}: {e}")
+        return task_or_issue_id
+
+    def _sync_worker_status_transition(
+        self,
+        issue_id: str,
+        worker_id: str,
+        new_status: str,
+        worker_status: str,
+        new_upd: Dict[str, Any],
+        now_iso: str,
+    ) -> None:
+        """Persists a direct field-worker status transition across issues, complaints, assignments, and updates."""
+        valid_worker_id = _to_valid_uuid(worker_id)
         valid_issue_id = _to_valid_uuid(issue_id)
 
-        # Update issue status
         if issue_id in self._memory_issues:
-            self._memory_issues[issue_id]["status"] = "inspection"
-            self._memory_issues[issue_id]["updated_at"] = now.isoformat()
+            self._memory_issues[issue_id]["status"] = new_status
+            self._memory_issues[issue_id]["updated_at"] = now_iso
 
-        # Update worker status to 'on_site'
-        if req.worker_id in self._memory_workers:
-            self._memory_workers[req.worker_id]["worker_status"] = "on_site"
+        if issue_id in self._memory_assignments:
+            self._memory_assignments[issue_id]["status"] = new_status
+        for asg_item in self._memory_assignments.values():
+            if asg_item.get("issue_id") == issue_id:
+                asg_item["status"] = new_status
 
-        # Log timeline update
-        u_id = str(uuid.uuid4())
-        desc = f"Site inspection by {worker.full_name} ({worker.department}): {req.notes}"
-        new_upd = {
-            "id": u_id,
-            "issue_id": valid_issue_id,
-            "updated_by": valid_worker_id,
-            "status": "in_progress",
-            "description": desc,
-            "update_type": "inspection",
-            "evidence_url": req.evidence_url,
-            "created_at": now.isoformat()
-        }
-        self._memory_updates.setdefault(issue_id, []).append({
-            **new_upd,
-            "status": "inspection"
-        })
+        for c in self._memory_complaints.values():
+            if c.get("civic_issue_id") == issue_id:
+                c["status"] = new_status
+                c["updated_at"] = now_iso
 
-        if req.evidence_url:
-            self.upload_worker_evidence(issue_id, WorkerEvidenceUploadRequest(
-                worker_id=req.worker_id,
-                storage_path=req.evidence_url,
-                description=f"Inspection photo: {req.notes}",
-                stage="before_repair"
-            ))
+        if worker_id in self._memory_workers:
+            self._memory_workers[worker_id]["worker_status"] = worker_status
+
+        self._memory_updates.setdefault(issue_id, []).append(new_upd)
 
         if settings.is_supabase_configured:
             try:
                 supabase = get_supabase()
                 self._ensure_citizen_profile(supabase, valid_worker_id)
-                supabase.table("civic_issues").update({"status": "in_progress"}).eq("id", valid_issue_id).execute()
+                supabase.table("civic_issues").update({"status": new_status, "updated_at": now_iso}).eq("id", valid_issue_id).execute()
+                supabase.table("complaints").update({"status": new_status, "updated_at": now_iso}).eq("civic_issue_id", valid_issue_id).execute()
+                supabase.table("assignments").update({"status": new_status}).eq("issue_id", valid_issue_id).execute()
+                supabase.table("profiles").update({"worker_status": worker_status}).eq("id", valid_worker_id).execute()
                 supabase.table("issue_updates").insert(new_upd).execute()
             except Exception as e:
-                logger.error(f"Supabase error recording inspection: {e}")
+                logger.error(f"Supabase error syncing worker status '{new_status}': {e}")
+
+    def record_worker_inspection(self, issue_id: str, req: WorkerInspectionRequest) -> Dict[str, Any]:
+        """
+        POST /api/worker/tasks/{id}/inspection
+        Records site inspection notes, updates status to 'inspection', attaches optional photo evidence.
+        """
+        issue_id = self.resolve_issue_id(issue_id)
+        now = datetime.now(timezone.utc)
+        worker = self.get_worker_details(req.worker_id)
+        valid_worker_id = _to_valid_uuid(req.worker_id)
+        valid_issue_id = _to_valid_uuid(issue_id)
+        notes = (req.notes or "").strip() or "On-site inspection started by field crew."
+
+        u_id = str(uuid.uuid4())
+        desc = f"Site inspection by {worker.full_name} ({worker.department}): {notes}"
+        new_upd = {
+            "id": u_id,
+            "issue_id": valid_issue_id,
+            "updated_by": valid_worker_id,
+            "status": "inspection",
+            "description": desc,
+            "update_type": "inspection",
+            "evidence_url": req.evidence_url,
+            "created_at": now.isoformat()
+        }
+        self._sync_worker_status_transition(issue_id, req.worker_id, "inspection", "on_site", new_upd, now.isoformat())
+
+        if req.evidence_url:
+            self.upload_worker_evidence(issue_id, WorkerEvidenceUploadRequest(
+                worker_id=req.worker_id,
+                storage_path=req.evidence_url,
+                description=f"Inspection photo: {notes}",
+                stage="before_repair"
+            ))
 
         return {
             "success": True,
@@ -2827,19 +2874,15 @@ class SupabaseService:
         Posts on-site progress update (e.g. repair start, material delivery, sub-base leveling),
         transitions status to 'in_progress'.
         """
+        issue_id = self.resolve_issue_id(issue_id)
         now = datetime.now(timezone.utc)
         worker = self.get_worker_details(req.worker_id)
         valid_worker_id = _to_valid_uuid(req.worker_id)
         valid_issue_id = _to_valid_uuid(issue_id)
+        progress_desc = (req.description or "").strip() or "Repair work started on site."
 
-        # Transition status to in_progress if currently assigned or in inspection
-        if issue_id in self._memory_issues:
-            self._memory_issues[issue_id]["status"] = "in_progress"
-            self._memory_issues[issue_id]["updated_at"] = now.isoformat()
-
-        # Log timeline update
         u_id = str(uuid.uuid4())
-        desc = f"Field Progress ({worker.department}): {req.description}"
+        desc = f"Field Progress ({worker.department}): {progress_desc}"
         new_upd = {
             "id": u_id,
             "issue_id": valid_issue_id,
@@ -2850,24 +2893,15 @@ class SupabaseService:
             "evidence_url": req.evidence_url,
             "created_at": now.isoformat()
         }
-        self._memory_updates.setdefault(issue_id, []).append(new_upd)
+        self._sync_worker_status_transition(issue_id, req.worker_id, "in_progress", "on_site", new_upd, now.isoformat())
 
         if req.evidence_url:
             self.upload_worker_evidence(issue_id, WorkerEvidenceUploadRequest(
                 worker_id=req.worker_id,
                 storage_path=req.evidence_url,
-                description=req.description,
+                description=progress_desc,
                 stage="during_repair"
             ))
-
-        if settings.is_supabase_configured:
-            try:
-                supabase = get_supabase()
-                self._ensure_citizen_profile(supabase, valid_worker_id)
-                supabase.table("civic_issues").update({"status": "in_progress"}).eq("id", valid_issue_id).execute()
-                supabase.table("issue_updates").insert(new_upd).execute()
-            except Exception as e:
-                logger.error(f"Supabase error recording progress: {e}")
 
         return {
             "success": True,
@@ -2882,33 +2916,15 @@ class SupabaseService:
         POST /api/worker/tasks/{id}/complete
         Submits work completion report with photos, marks issue as completed, updates worker availability.
         """
+        issue_id = self.resolve_issue_id(issue_id)
         now = datetime.now(timezone.utc)
         worker = self.get_worker_details(req.worker_id)
         valid_worker_id = _to_valid_uuid(req.worker_id)
         valid_issue_id = _to_valid_uuid(issue_id)
+        notes = (req.completion_notes or "").strip() or "Work completed and verified on site."
 
-        # Update issue status to completed
-        if issue_id in self._memory_issues:
-            self._memory_issues[issue_id]["status"] = "completed"
-            self._memory_issues[issue_id]["updated_at"] = now.isoformat()
-
-        # Update assignment status
-        if issue_id in self._memory_assignments:
-            self._memory_assignments[issue_id]["status"] = "completed"
-
-        # Update complaints in memory
-        for c in self._memory_complaints.values():
-            if c.get("civic_issue_id") == issue_id:
-                c["status"] = "completed"
-                c["updated_at"] = now.isoformat()
-
-        # Update worker status back to available
-        if req.worker_id in self._memory_workers:
-            self._memory_workers[req.worker_id]["worker_status"] = "available"
-
-        # Log completion update
         u_id = str(uuid.uuid4())
-        desc = f"Work Completed by {worker.full_name} ({worker.department}): {req.completion_notes}"
+        desc = f"Work Completed by {worker.full_name} ({worker.department}): {notes}"
         new_upd = {
             "id": u_id,
             "issue_id": valid_issue_id,
@@ -2919,27 +2935,15 @@ class SupabaseService:
             "evidence_url": req.evidence_url,
             "created_at": now.isoformat()
         }
-        self._memory_updates.setdefault(issue_id, []).append(new_upd)
+        self._sync_worker_status_transition(issue_id, req.worker_id, "completed", "available", new_upd, now.isoformat())
 
         if req.evidence_url:
             self.upload_worker_evidence(issue_id, WorkerEvidenceUploadRequest(
                 worker_id=req.worker_id,
                 storage_path=req.evidence_url,
-                description=f"Completion photo: {req.completion_notes}",
+                description=f"Completion photo: {notes}",
                 stage="after_repair"
             ))
-
-        if settings.is_supabase_configured:
-            try:
-                supabase = get_supabase()
-                self._ensure_citizen_profile(supabase, valid_worker_id)
-                supabase.table("civic_issues").update({"status": "completed", "updated_at": now.isoformat()}).eq("id", valid_issue_id).execute()
-                supabase.table("complaints").update({"status": "completed", "updated_at": now.isoformat()}).eq("civic_issue_id", valid_issue_id).execute()
-                supabase.table("assignments").update({"status": "completed"}).eq("issue_id", valid_issue_id).execute()
-                supabase.table("profiles").update({"worker_status": "available"}).eq("id", valid_worker_id).execute()
-                supabase.table("issue_updates").insert(new_upd).execute()
-            except Exception as e:
-                logger.error(f"Supabase error recording completion: {e}")
 
         return {
             "success": True,

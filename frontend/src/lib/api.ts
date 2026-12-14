@@ -1731,6 +1731,72 @@ class ApiClient {
     }
   }
 
+  private async resolveTaskIssueId(taskId: string): Promise<string> {
+    try {
+      const { data } = await supabase
+        .from('assignments')
+        .select('issue_id')
+        .eq('id', taskId)
+        .maybeSingle();
+      return data?.issue_id || taskId;
+    } catch {
+      return taskId;
+    }
+  }
+
+  private async fallbackWorkerStatusTransition(params: {
+    taskId: string;
+    workerId: string;
+    status: 'inspection' | 'in_progress' | 'completed';
+    workerStatus: 'on_site' | 'available';
+    updateType: string;
+    description: string;
+    evidenceUrl?: string;
+    evidenceDescription?: string;
+    successMessage: string;
+  }): Promise<{ success: boolean; status: string; message: string }> {
+    const issueId = await this.resolveTaskIssueId(params.taskId);
+    const now = new Date().toISOString();
+
+    await supabase.from('civic_issues').update({ status: params.status, updated_at: now }).eq('id', issueId);
+    await supabase.from('complaints').update({ status: params.status, updated_at: now }).eq('civic_issue_id', issueId);
+    await supabase.from('assignments').update({ status: params.status }).eq('issue_id', issueId);
+    await supabase.from('profiles').update({ worker_status: params.workerStatus, updated_at: now }).eq('id', params.workerId);
+
+    try {
+      await supabase.from('issue_updates').insert({
+        id: crypto.randomUUID(),
+        issue_id: issueId,
+        updated_by: params.workerId,
+        status: params.status,
+        description: params.description,
+        update_type: params.updateType,
+        evidence_url: params.evidenceUrl || null,
+        created_at: now
+      });
+    } catch { }
+
+    if (params.evidenceUrl) {
+      try {
+        await supabase.from('evidence').insert({
+          id: crypto.randomUUID(),
+          issue_id: issueId,
+          uploaded_by: params.workerId,
+          storage_path: params.evidenceUrl,
+          file_type: 'image/jpeg',
+          description: params.evidenceDescription || params.description,
+          created_at: now
+        });
+      } catch { }
+    }
+
+    return {
+      success: true,
+      status: params.status,
+      message: params.successMessage
+    };
+  }
+
   async startInspection(taskId: string, data: {
     worker_id: string;
     notes: string;
@@ -1742,26 +1808,17 @@ class ApiClient {
         body: JSON.stringify(data)
       });
     } catch {
-      const now = new Date().toISOString();
-      await supabase.from('civic_issues').update({ status: 'in_progress', updated_at: now }).eq('id', taskId);
-      try {
-        await supabase.from('issue_updates').insert({
-          id: crypto.randomUUID(),
-          issue_id: taskId,
-          updated_by: data.worker_id,
-          status: 'in_progress',
-          description: `Site inspection logged: ${data.notes}`,
-          update_type: 'inspection',
-          evidence_url: data.evidence_url || null,
-          created_at: now
-        });
-      } catch { }
-
-      return {
-        success: true,
+      return this.fallbackWorkerStatusTransition({
+        taskId,
+        workerId: data.worker_id,
         status: 'inspection',
-        message: 'Inspection successfully logged.'
-      };
+        workerStatus: 'on_site',
+        updateType: 'inspection',
+        description: `Site inspection logged: ${data.notes}`,
+        evidenceUrl: data.evidence_url,
+        evidenceDescription: `Inspection photo: ${data.notes}`,
+        successMessage: 'Inspection successfully logged.'
+      });
     }
   }
 
@@ -1777,26 +1834,17 @@ class ApiClient {
         body: JSON.stringify(data)
       });
     } catch {
-      const now = new Date().toISOString();
-      await supabase.from('civic_issues').update({ status: 'in_progress', updated_at: now }).eq('id', taskId);
-      try {
-        await supabase.from('issue_updates').insert({
-          id: crypto.randomUUID(),
-          issue_id: taskId,
-          updated_by: data.worker_id,
-          status: 'in_progress',
-          description: data.description,
-          update_type: data.update_type || 'progress',
-          evidence_url: data.evidence_url || null,
-          created_at: now
-        });
-      } catch { }
-
-      return {
-        success: true,
+      return this.fallbackWorkerStatusTransition({
+        taskId,
+        workerId: data.worker_id,
         status: 'in_progress',
-        message: 'Progress update successfully recorded.'
-      };
+        workerStatus: 'on_site',
+        updateType: data.update_type || 'progress',
+        description: data.description,
+        evidenceUrl: data.evidence_url,
+        evidenceDescription: data.description,
+        successMessage: 'Progress update successfully recorded.'
+      });
     }
   }
 
@@ -1811,45 +1859,17 @@ class ApiClient {
         body: JSON.stringify(data)
       });
     } catch {
-      const now = new Date().toISOString();
-      await supabase.from('civic_issues').update({ status: 'completed', updated_at: now }).eq('id', taskId);
-      await supabase.from('complaints').update({ status: 'completed', updated_at: now }).eq('civic_issue_id', taskId);
-      await supabase.from('assignments').update({ status: 'completed' }).eq('issue_id', taskId);
-      await supabase.from('profiles').update({ worker_status: 'available', updated_at: now }).eq('id', data.worker_id);
-
-      try {
-        await supabase.from('issue_updates').insert({
-          id: crypto.randomUUID(),
-          issue_id: taskId,
-          updated_by: data.worker_id,
-          status: 'completed',
-          description: `Work Completed: ${data.completion_notes}`,
-          update_type: 'completion',
-          evidence_url: data.evidence_url || null,
-          created_at: now
-        });
-      } catch { }
-
-      if (data.evidence_url) {
-        try {
-          await supabase.from('evidence').insert({
-            id: crypto.randomUUID(),
-            civic_issue_id: taskId,
-            uploaded_by: data.worker_id,
-            storage_path: data.evidence_url,
-            file_url: data.evidence_url,
-            file_type: 'image/jpeg',
-            description: `Completion photo: ${data.completion_notes}`,
-            created_at: now
-          });
-        } catch { }
-      }
-
-      return {
-        success: true,
+      return this.fallbackWorkerStatusTransition({
+        taskId,
+        workerId: data.worker_id,
         status: 'completed',
-        message: 'Task marked as completed and complaint marked as resolved.'
-      };
+        workerStatus: 'available',
+        updateType: 'completion',
+        description: `Work Completed: ${data.completion_notes}`,
+        evidenceUrl: data.evidence_url,
+        evidenceDescription: `Completion photo: ${data.completion_notes}`,
+        successMessage: 'Task marked as completed and complaint marked as resolved.'
+      });
     }
   }
 

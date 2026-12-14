@@ -1,5 +1,5 @@
-import React from 'react';
-import { Search } from 'lucide-react';
+import React, { useState } from 'react';
+import { Search, SlidersHorizontal } from 'lucide-react';
 import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { useLanguage } from '../../context/LanguageContext';
@@ -42,6 +42,8 @@ export const IssueFilterBar: React.FC<IssueFilterBarProps> = ({
   onSortChange
 }) => {
   const { language, t } = useLanguage();
+
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
 
   const CATEGORY_OPTIONS = [
     { value: 'all', label: t.allCategoriesFilter },
@@ -90,17 +92,39 @@ export const IssueFilterBar: React.FC<IssueFilterBarProps> = ({
         gap: '1rem'
       }}
     >
-      {/* Search Input */}
-      <div>
-        <Input
-          placeholder={t.searchPlaceholder}
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          leftIcon={<Search size={18} />}
-        />
+      {/* Search Input & Toggle */}
+      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 240px' }}>
+          <Input
+            placeholder={t.searchPlaceholder}
+            value={search}
+            onChange={(e) => onSearchChange(e.target.value)}
+            leftIcon={<Search size={18} />}
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowMoreFilters((prev) => !prev)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '0.62rem 0.9rem',
+            borderRadius: 'var(--radius-md)',
+            border: showMoreFilters ? '1px solid var(--color-accent-500)' : '1px solid var(--color-border)',
+            backgroundColor: showMoreFilters ? 'rgba(0, 173, 181, 0.08)' : 'var(--color-bg-subtle)',
+            color: 'var(--color-text-primary)',
+            fontSize: '0.84rem',
+            fontWeight: 600,
+            cursor: 'pointer'
+          }}
+        >
+          <SlidersHorizontal size={15} />
+          <span>{showMoreFilters ? 'Fewer Options' : 'More Filters'}</span>
+        </button>
       </div>
 
-      {/* Filter Row */}
+      {/* Primary Filter Row */}
       <div
         style={{
           display: 'grid',
@@ -115,12 +139,6 @@ export const IssueFilterBar: React.FC<IssueFilterBarProps> = ({
         />
 
         <Select
-          options={AREA_OPTIONS}
-          value={area}
-          onChange={(e) => onAreaChange(e.target.value)}
-        />
-
-        <Select
           options={PRIORITY_OPTIONS}
           value={priority}
           onChange={(e) => onPriorityChange(e.target.value)}
@@ -131,13 +149,32 @@ export const IssueFilterBar: React.FC<IssueFilterBarProps> = ({
           value={status}
           onChange={(e) => onStatusChange(e.target.value)}
         />
-
-        <Select
-          options={SORT_OPTIONS}
-          value={sort}
-          onChange={(e) => onSortChange(e.target.value)}
-        />
       </div>
+
+      {/* Optional Area & Sort Filters */}
+      {showMoreFilters && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+            gap: '0.75rem',
+            paddingTop: '0.5rem',
+            borderTop: '1px dashed var(--color-border)'
+          }}
+        >
+          <Select
+            options={AREA_OPTIONS}
+            value={area}
+            onChange={(e) => onAreaChange(e.target.value)}
+          />
+
+          <Select
+            options={SORT_OPTIONS}
+            value={sort}
+            onChange={(e) => onSortChange(e.target.value)}
+          />
+        </div>
+      )}
     </div>
   );
 };

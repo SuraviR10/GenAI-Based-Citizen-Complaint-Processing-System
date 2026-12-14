@@ -217,6 +217,54 @@ def test_worker_field_actions_flow():
     assert supabase_service._memory_issues[test_issue_id]["status"] == "completed"
 
 
+def test_worker_direct_status_via_assignment_id():
+    """Validates assignment-ID resolution and immediate worker status updates without MCC approval."""
+    ts = datetime.now(timezone.utc).timestamp()
+    test_issue_id = f"test_iss_direct_{ts}"
+    asg_id = f"asg_direct_{ts}"
+    worker_id = "w5000000-0000-0000-0000-000000000005"
+
+    supabase_service._memory_issues[test_issue_id] = {
+        "id": test_issue_id,
+        "title": "Blocked stormwater culvert",
+        "description": "Culvert blocked near ring road.",
+        "category": "Water & Sewage",
+        "area": "Kuvempunagar",
+        "priority_score": 78,
+        "priority_level": "high",
+        "status": "assigned",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    supabase_service._memory_assignments[test_issue_id] = {
+        "id": asg_id,
+        "issue_id": test_issue_id,
+        "worker_id": worker_id,
+        "status": "assigned",
+        "assigned_at": datetime.now(timezone.utc).isoformat()
+    }
+
+    assert supabase_service.resolve_issue_id(asg_id) == test_issue_id
+
+    insp = supabase_service.record_worker_inspection(asg_id, WorkerInspectionRequest(worker_id=worker_id))
+    assert insp["issue_id"] == test_issue_id
+    assert insp["status"] == "inspection"
+    assert supabase_service._memory_issues[test_issue_id]["status"] == "inspection"
+    assert supabase_service._memory_assignments[test_issue_id]["status"] == "inspection"
+
+    prog = supabase_service.record_worker_progress(asg_id, WorkerProgressUpdateRequest(worker_id=worker_id))
+    assert prog["issue_id"] == test_issue_id
+    assert prog["status"] == "in_progress"
+    assert supabase_service._memory_issues[test_issue_id]["status"] == "in_progress"
+    assert supabase_service._memory_assignments[test_issue_id]["status"] == "in_progress"
+
+    comp = supabase_service.record_worker_completion(asg_id, WorkerTaskCompleteRequest(worker_id=worker_id))
+    assert comp["issue_id"] == test_issue_id
+    assert comp["status"] == "completed"
+    assert supabase_service._memory_issues[test_issue_id]["status"] == "completed"
+    assert supabase_service._memory_assignments[test_issue_id]["status"] == "completed"
+
+
 def test_corporation_responses_and_visibility():
     """Validates public vs internal visibility and GenAI simplification."""
     test_issue_id = f"test_iss_resp_{datetime.now(timezone.utc).timestamp()}"

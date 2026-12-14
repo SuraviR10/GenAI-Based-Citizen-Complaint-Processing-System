@@ -122,14 +122,14 @@ export const CorporationLayout: React.FC<CorporationLayoutProps> = ({ children }
                   padding: '6px 10px',
                   borderRadius: '6px',
                   fontSize: '0.75rem',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   textDecoration: 'none',
-                  backgroundColor: 'rgba(0, 173, 181, 0.15)',
-                  color: '#00adb5',
-                  border: '1px solid rgba(0, 173, 181, 0.4)'
+                  backgroundColor: 'rgba(0, 173, 181, 0.14)',
+                  color: '#38bdf8',
+                  border: '1px solid rgba(0, 173, 181, 0.35)'
                 }}
               >
-                👤 Citizen View
+                Citizen View
               </Link>
               <Link
                 to="/worker"
@@ -138,14 +138,14 @@ export const CorporationLayout: React.FC<CorporationLayoutProps> = ({ children }
                   padding: '6px 10px',
                   borderRadius: '6px',
                   fontSize: '0.75rem',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   textDecoration: 'none',
-                  backgroundColor: 'rgba(234, 179, 8, 0.15)',
+                  backgroundColor: 'rgba(234, 179, 8, 0.14)',
                   color: '#eab308',
-                  border: '1px solid rgba(234, 179, 8, 0.4)'
+                  border: '1px solid rgba(234, 179, 8, 0.35)'
                 }}
               >
-                👷 Worker View
+                Worker View
               </Link>
             </div>
 

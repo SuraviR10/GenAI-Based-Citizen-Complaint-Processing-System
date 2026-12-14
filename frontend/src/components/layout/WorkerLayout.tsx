@@ -87,42 +87,39 @@ export const WorkerLayout: React.FC<WorkerLayoutProps> = ({ children }) => {
           </div>
 
           {/* User Controls */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            {/* Quick Portal Switch */}
-            <div style={{ display: 'flex', gap: '6px' }}>
-              <Link
-                to="/citizen"
-                title="Switch to Citizen Portal"
-                style={{
-                  padding: '5px 8px',
-                  borderRadius: '6px',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  backgroundColor: 'rgba(0, 173, 181, 0.15)',
-                  color: '#00adb5',
-                  border: '1px solid rgba(0, 173, 181, 0.4)'
-                }}
-              >
-                👤 Citizen View
-              </Link>
-              <Link
-                to="/corporation"
-                title="Switch to MCC Official Portal"
-                style={{
-                  padding: '5px 8px',
-                  borderRadius: '6px',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  backgroundColor: 'rgba(255, 255, 255, 0.1)',
-                  color: '#e0e7ff',
-                  border: '1px solid rgba(255, 255, 255, 0.3)'
-                }}
-              >
-                🏛️ MCC Official View
-              </Link>
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <Link
+              to="/citizen"
+              title="Switch to Citizen Portal"
+              style={{
+                padding: '6px 10px',
+                borderRadius: '6px',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                textDecoration: 'none',
+                backgroundColor: 'rgba(0, 173, 181, 0.14)',
+                color: '#38bdf8',
+                border: '1px solid rgba(0, 173, 181, 0.35)'
+              }}
+            >
+              Citizen View
+            </Link>
+            <Link
+              to="/corporation"
+              title="Switch to MCC Official Portal"
+              style={{
+                padding: '6px 10px',
+                borderRadius: '6px',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                textDecoration: 'none',
+                backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                color: '#e2e8f0',
+                border: '1px solid rgba(255, 255, 255, 0.2)'
+              }}
+            >
+              MCC Portal
+            </Link>
 
             <button
               type="button"
@@ -152,29 +149,8 @@ export const WorkerLayout: React.FC<WorkerLayoutProps> = ({ children }) => {
         </div>
       </header>
 
-      {/* Navigation Sub-bar */}
-      <div style={{ backgroundColor: '#ffffff', borderBottom: '1px solid #e2e8f0', padding: '0.5rem 0' }}>
-        <div className="container" style={{ display: 'flex', gap: '8px' }}>
-          <Link
-            to="/worker"
-            style={{
-              padding: '6px 14px',
-              borderRadius: '6px',
-              fontSize: '0.85rem',
-              fontWeight: 700,
-              textDecoration: 'none',
-              color: location.pathname === '/worker' ? '#0f172a' : '#64748b',
-              backgroundColor: location.pathname === '/worker' ? '#f1f5f9' : 'transparent',
-              border: location.pathname === '/worker' ? '1px solid #cbd5e1' : '1px solid transparent'
-            }}
-          >
-            📋 My Tasks Queue
-          </Link>
-        </div>
-      </div>
-
       {/* Main Content Area */}
-      <main style={{ flex: 1, padding: '1rem 0 4rem 0' }}>
+      <main style={{ flex: 1, padding: '1.25rem 0 4rem 0' }}>
         <div className="container" style={{ maxWidth: '800px' }}>
           {children}
         </div>

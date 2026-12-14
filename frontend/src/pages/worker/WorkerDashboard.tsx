@@ -22,7 +22,7 @@ import { useToast } from '../../context/ToastContext';
 
 export const WorkerDashboard: React.FC = () => {
   const { profile } = useAuth();
-  const { success } = useToast();
+  const { success, error: showError } = useToast();
 
   const workerId = profile?.id || 'b1000000-0000-0000-0000-000000000001';
 
@@ -30,6 +30,7 @@ export const WorkerDashboard: React.FC = () => {
   const [tasks, setTasks] = useState<WorkerTask[]>([]);
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
 
   // Modal State
   const [activeTask, setActiveTask] = useState<WorkerTask | null>(null);
@@ -66,6 +67,46 @@ export const WorkerDashboard: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  const handleQuickStatusUpdate = async (
+    task: WorkerTask,
+    nextStatus: 'inspection' | 'in_progress' | 'completed'
+  ) => {
+    const targetId = task.issue_id || task.id;
+    setUpdatingTaskId(task.id);
+    try {
+      let res;
+      if (nextStatus === 'inspection') {
+        res = await api.startInspection(targetId, {
+          worker_id: workerId,
+          notes: 'On-site inspection started by field worker.'
+        });
+      } else if (nextStatus === 'in_progress') {
+        res = await api.submitProgressUpdate(targetId, {
+          worker_id: workerId,
+          description: 'Repair work started on site.',
+          update_type: 'repair_start'
+        });
+      } else {
+        res = await api.markTaskComplete(targetId, {
+          worker_id: workerId,
+          completion_notes: 'Field repair completed and verified.'
+        });
+      }
+
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)));
+      success('Status Updated', res.message || `Task updated to ${nextStatus.replace('_', ' ')}.`);
+      await loadWorkerData();
+    } catch (err: any) {
+      showError('Update Failed', err?.message || 'Could not update task status. Please try again.');
+    } finally {
+      setUpdatingTaskId(null);
+    }
+  };
+
+  const toggleStatusFilter = (statusKey: string) => {
+    setSelectedStatus((prev) => (prev === statusKey ? 'all' : statusKey));
+  };
+
   return (
     <WorkerLayout>
       {/* Worker Greeting & Live Status Header */}
@@ -94,7 +135,7 @@ export const WorkerDashboard: React.FC = () => {
       {dashboard && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '1.5rem' }}>
           <div
-            onClick={() => setSelectedStatus('assigned')}
+            onClick={() => toggleStatusFilter('assigned')}
             style={{
               backgroundColor: '#ffffff',
               borderRadius: '10px',
@@ -110,7 +151,7 @@ export const WorkerDashboard: React.FC = () => {
           </div>
 
           <div
-            onClick={() => setSelectedStatus('inspection')}
+            onClick={() => toggleStatusFilter('inspection')}
             style={{
               backgroundColor: '#ffffff',
               borderRadius: '10px',
@@ -126,7 +167,7 @@ export const WorkerDashboard: React.FC = () => {
           </div>
 
           <div
-            onClick={() => setSelectedStatus('in_progress')}
+            onClick={() => toggleStatusFilter('in_progress')}
             style={{
               backgroundColor: '#ffffff',
               borderRadius: '10px',
@@ -142,7 +183,7 @@ export const WorkerDashboard: React.FC = () => {
           </div>
 
           <div
-            onClick={() => setSelectedStatus('completed')}
+            onClick={() => toggleStatusFilter('completed')}
             style={{
               backgroundColor: '#ffffff',
               borderRadius: '10px',
@@ -200,8 +241,15 @@ export const WorkerDashboard: React.FC = () => {
             <WorkerTaskCard
               key={task.id}
               task={task}
+              isUpdating={updatingTaskId === task.id}
+              onQuickStatusUpdate={handleQuickStatusUpdate}
               onInspectionClick={(t) => openActionModal(t, 'inspection')}
-              onProgressClick={(t) => openActionModal(t, 'progress')}
+              onProgressClick={(t) =>
+                openActionModal(
+                  t,
+                  t.status === 'assigned' ? 'inspection' : 'progress'
+                )
+              }
               onCompleteClick={(t) => openActionModal(t, 'complete')}
             />
           ))}

@@ -80,9 +80,12 @@ export const Navbar: React.FC = () => {
     { to: '/citizen', label: t.dashboard, icon: <Building2 size={18} /> },
     { to: '/citizen/report', label: t.reportProblem, icon: <PlusCircle size={18} />, highlight: true },
     { to: '/citizen/issues', label: t.exploreProblems, icon: <Compass size={18} /> },
-    { to: '/citizen/complaints', label: t.myReports, icon: <FileText size={18} /> },
-    { to: '/citizen/supported', label: t.supportedIssues, icon: <ThumbsUp size={18} /> },
-    { to: '/citizen/help', label: t.helpCenter, icon: <HelpCircle size={18} /> }
+    { to: '/citizen/complaints', label: t.myReports, icon: <FileText size={18} /> }
+  ];
+
+  const secondaryLinks = [
+    { to: '/citizen/supported', label: t.supportedIssues, icon: <ThumbsUp size={16} /> },
+    { to: '/citizen/help', label: t.helpCenter, icon: <HelpCircle size={16} /> }
   ];
 
   const handleMarkAsRead = async (notifId: string, issueId?: string | null) => {
@@ -217,40 +220,8 @@ export const Navbar: React.FC = () => {
           })}
         </nav>
 
-        {/* Right Controls: Connection Status, Language, Notifications, Profile */}
+        {/* Right Controls: Language, Notifications, Profile */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {/* System / Supabase Connection Status Pill */}
-          <button
-            onClick={() => setConnectionModalOpen(true)}
-            title="Click to check System & Supabase connection status"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              borderRadius: 'var(--radius-full)',
-              border: isSupabaseConfigured() ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(245, 158, 11, 0.4)',
-              backgroundColor: isSupabaseConfigured() ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
-              color: isSupabaseConfigured() ? '#047857' : '#b45309',
-              fontSize: '0.78rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              boxShadow: 'var(--shadow-sm)',
-              transition: 'all var(--transition-fast)'
-            }}
-          >
-            <span
-              style={{
-                width: '8px',
-                height: '8px',
-                borderRadius: '50%',
-                backgroundColor: isSupabaseConfigured() ? '#10b981' : '#f59e0b',
-                boxShadow: isSupabaseConfigured() ? '0 0 6px #10b981' : '0 0 6px #f59e0b'
-              }}
-            />
-            <Database size={13} />
-            <span>{isSupabaseConfigured() ? t.liveDatabase : t.previewMode}</span>
-          </button>
 
           {/* Language Switcher */}
           <div ref={langRef} style={{ position: 'relative' }}>
@@ -508,6 +479,52 @@ export const Navbar: React.FC = () => {
                   <span>{t.profile}</span>
                 </Link>
 
+                {secondaryLinks.map((item) => (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setProfileDropdownOpen(false)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '8px 12px',
+                      borderRadius: '6px',
+                      color: 'var(--color-text-primary)',
+                      fontSize: '0.85rem',
+                      fontWeight: 500
+                    }}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </Link>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileDropdownOpen(false);
+                    setConnectionModalOpen(true);
+                  }}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '8px 12px',
+                    borderRadius: '6px',
+                    background: 'none',
+                    border: 'none',
+                    color: isSupabaseConfigured() ? '#047857' : '#b45309',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Database size={15} />
+                  <span>{isSupabaseConfigured() ? t.liveDatabase : t.previewMode}</span>
+                </button>
+
                 <div style={{ height: '1px', backgroundColor: 'var(--color-border)', margin: '4px 0' }} />
 
                 <Link
@@ -542,7 +559,7 @@ export const Navbar: React.FC = () => {
                     fontWeight: 600
                   }}
                 >
-                  <span>👷</span>
+                  <User size={15} />
                   <span>Field Crew Portal</span>
                 </Link>
 
@@ -604,7 +621,7 @@ export const Navbar: React.FC = () => {
             gap: '8px'
           }}
         >
-          {navLinks.map((link) => (
+          {[...navLinks, ...secondaryLinks].map((link) => (
             <Link
               key={link.to}
               to={link.to}
@@ -615,8 +632,8 @@ export const Navbar: React.FC = () => {
                 gap: '10px',
                 padding: '12px',
                 borderRadius: 'var(--radius-md)',
-                backgroundColor: link.highlight ? 'var(--color-accent-500)' : location.pathname === link.to ? 'var(--color-bg-subtle)' : 'transparent',
-                color: link.highlight ? '#ffffff' : 'var(--color-primary-800)',
+                backgroundColor: ('highlight' in link && link.highlight) ? 'var(--color-accent-500)' : location.pathname === link.to ? 'var(--color-bg-subtle)' : 'transparent',
+                color: ('highlight' in link && link.highlight) ? '#ffffff' : 'var(--color-primary-800)',
                 fontWeight: 600,
                 fontSize: '0.95rem'
               }}

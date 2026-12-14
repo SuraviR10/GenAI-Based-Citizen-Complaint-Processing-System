@@ -21,6 +21,8 @@ import { Button } from '../common/Button';
 
 export interface WorkerTaskCardProps {
   task: WorkerTask;
+  isUpdating?: boolean;
+  onQuickStatusUpdate?: (task: WorkerTask, nextStatus: 'inspection' | 'in_progress' | 'completed') => void;
   onInspectionClick?: (task: WorkerTask) => void;
   onProgressClick?: (task: WorkerTask) => void;
   onCompleteClick?: (task: WorkerTask) => void;
@@ -28,6 +30,8 @@ export interface WorkerTaskCardProps {
 
 export const WorkerTaskCard: React.FC<WorkerTaskCardProps> = ({
   task,
+  isUpdating = false,
+  onQuickStatusUpdate,
   onInspectionClick,
   onProgressClick,
   onCompleteClick
@@ -189,50 +193,66 @@ export const WorkerTaskCard: React.FC<WorkerTaskCardProps> = ({
         </div>
       )}
 
-      {/* Action Buttons for Mobile Execution */}
+      {/* Action Buttons for Immediate Status Update */}
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', borderTop: '1px solid #f1f5f9', paddingTop: '12px' }}>
-        {isAssigned && onInspectionClick && (
+        {isAssigned && (onQuickStatusUpdate || onInspectionClick) && (
           <Button
             type="button"
             variant="cyan"
             size="sm"
+            isLoading={isUpdating}
             leftIcon={<Camera size={14} />}
-            onClick={() => onInspectionClick(task)}
+            onClick={() => (onQuickStatusUpdate ? onQuickStatusUpdate(task, 'inspection') : onInspectionClick?.(task))}
             style={{ flex: 1 }}
           >
-            Start Site Inspection
+            Start Inspection
           </Button>
         )}
 
-        {(isInspection || isInProgress) && onProgressClick && (
+        {isInspection && (onQuickStatusUpdate || onProgressClick) && (
           <Button
             type="button"
             variant="secondary"
             size="sm"
+            isLoading={isUpdating}
             leftIcon={<HardHat size={14} />}
-            onClick={() => onProgressClick(task)}
+            onClick={() => (onQuickStatusUpdate ? onQuickStatusUpdate(task, 'in_progress') : onProgressClick?.(task))}
             style={{ flex: 1 }}
           >
-            Log Progress
+            Mark In Progress
           </Button>
         )}
 
-        {!isCompleted && onCompleteClick && (
+        {!isCompleted && (onQuickStatusUpdate || onCompleteClick) && (
           <Button
             type="button"
             variant="primary"
             size="sm"
+            isLoading={isUpdating}
             leftIcon={<CheckCircle2 size={14} />}
-            onClick={() => onCompleteClick(task)}
+            onClick={() => (onQuickStatusUpdate ? onQuickStatusUpdate(task, 'completed') : onCompleteClick?.(task))}
             style={{ flex: 1 }}
           >
             Mark Completed
           </Button>
         )}
 
+        {!isCompleted && onProgressClick && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            isDisabled={isUpdating}
+            leftIcon={<FileText size={14} />}
+            onClick={() => onProgressClick(task)}
+          >
+            Add Note
+          </Button>
+        )}
+
         {isCompleted && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#16a34a', fontWeight: 700, fontSize: '0.85rem' }}>
-            <CheckCircle2 size={18} /> Field Work Successfully Completed
+            <CheckCircle2 size={18} /> Field Work Completed
           </div>
         )}
       </div>

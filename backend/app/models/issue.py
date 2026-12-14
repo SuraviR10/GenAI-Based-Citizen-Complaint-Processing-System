@@ -329,18 +329,18 @@ class WorkerAssignmentResponse(BaseModel):
 
 class WorkerInspectionRequest(BaseModel):
     worker_id: str
-    notes: str = Field(..., description="Inspection findings and site assessment")
+    notes: str = Field("On-site inspection started.", description="Inspection findings and site assessment")
     evidence_url: Optional[str] = None
 
 class WorkerProgressUpdateRequest(BaseModel):
     worker_id: str
-    description: str = Field(..., description="Details on repair or progress executed on site")
+    description: str = Field("Repair work started on site.", description="Details on repair or progress executed on site")
     update_type: Optional[str] = Field("progress", description="inspection, progress, obstacle, repair_start, completed")
     evidence_url: Optional[str] = None
 
 class WorkerTaskCompleteRequest(BaseModel):
     worker_id: str
-    completion_notes: str = Field(..., description="Summary of resolution and completed work")
+    completion_notes: str = Field("Work completed and verified on site.", description="Summary of resolution and completed work")
     evidence_url: Optional[str] = None
 
 class WorkerEvidenceUploadRequest(BaseModel):

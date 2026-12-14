@@ -81,12 +81,7 @@ async def start_or_complete_inspection(
     Logs on-site inspection findings, updates status to 'inspection', and optionally saves photos.
     """
     try:
-        # task_id may be issue_id or assignment_id
-        issue_id = task_id
-        asg = supabase_service._memory_assignments.get(task_id)
-        if asg:
-            issue_id = asg.get("issue_id", task_id)
-
+        issue_id = supabase_service.resolve_issue_id(task_id)
         return supabase_service.record_worker_inspection(issue_id, req)
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
@@ -107,11 +102,7 @@ async def submit_progress_update(
     Submits on-site progress execution update, transitions status to 'in_progress', and attaches photos.
     """
     try:
-        issue_id = task_id
-        asg = supabase_service._memory_assignments.get(task_id)
-        if asg:
-            issue_id = asg.get("issue_id", task_id)
-
+        issue_id = supabase_service.resolve_issue_id(task_id)
         return supabase_service.record_worker_progress(issue_id, req)
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
@@ -132,11 +123,7 @@ async def mark_task_complete(
     Marks field work as completed with resolution notes and completion photos.
     """
     try:
-        issue_id = task_id
-        asg = supabase_service._memory_assignments.get(task_id)
-        if asg:
-            issue_id = asg.get("issue_id", task_id)
-
+        issue_id = supabase_service.resolve_issue_id(task_id)
         return supabase_service.record_worker_completion(issue_id, req)
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
@@ -157,11 +144,7 @@ async def upload_work_evidence(
     Uploads field photo evidence (before, during, or after repair).
     """
     try:
-        issue_id = task_id
-        asg = supabase_service._memory_assignments.get(task_id)
-        if asg:
-            issue_id = asg.get("issue_id", task_id)
-
+        issue_id = supabase_service.resolve_issue_id(task_id)
         return supabase_service.upload_worker_evidence(issue_id, req)
     except Exception as e:
         raise HTTPException(
