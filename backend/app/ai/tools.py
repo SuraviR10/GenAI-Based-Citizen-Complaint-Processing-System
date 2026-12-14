@@ -21,6 +21,15 @@ logger = logging.getLogger("civicconnect.ai.tools")
 
 def get_my_complaints(user_id: str) -> Dict[str, Any]:
     """Retrieves all complaints submitted by the authenticated citizen."""
+    if not user_id or user_id == "anonymous-user":
+        return {
+            "status": "success",
+            "count": 0,
+            "complaints": [],
+            "note": "User is not signed in. Invite them to sign in to view personal complaint history.",
+            "source_type": "database",
+            "source_label": "Citizen Account Check"
+        }
     try:
         complaints = supabase_service.list_citizen_complaints(citizen_id=user_id)
         results = []
@@ -50,6 +59,15 @@ def get_my_complaints(user_id: str) -> Dict[str, Any]:
 
 def get_my_supported_issues(user_id: str) -> Dict[str, Any]:
     """Retrieves all civic issues supported / upvoted by the authenticated citizen."""
+    if not user_id or user_id == "anonymous-user":
+        return {
+            "status": "success",
+            "count": 0,
+            "supported_issues": [],
+            "note": "User is not signed in. Invite them to sign in to view supported issues.",
+            "source_type": "database",
+            "source_label": "Citizen Account Check"
+        }
     try:
         issues = supabase_service.list_supported_issues(citizen_id=user_id)
         results = []
@@ -208,29 +226,45 @@ def get_issue_tracking(issue_id: str) -> Dict[str, Any]:
             return {"status": "not_found", "message": f"No tracking timeline found for issue ID {issue_id}."}
 
         updates_list = []
-        for u in tracking.updates:
-            updates_list.append({
-                "id": u.id,
-                "status": u.status.value if hasattr(u.status, "value") else str(u.status),
-                "description": u.description,
-                "created_at": u.created_at.isoformat() if hasattr(u.created_at, "isoformat") else str(u.created_at)
-            })
+        for u in tracking.get("updates", []):
+            if isinstance(u, dict):
+                updates_list.append({
+                    "id": u.get("id"),
+                    "status": str(u.get("status", "")),
+                    "description": u.get("description"),
+                    "created_at": str(u.get("created_at", ""))
+                })
+            else:
+                updates_list.append({
+                    "id": getattr(u, "id", None),
+                    "status": u.status.value if hasattr(u.status, "value") else str(u.status),
+                    "description": getattr(u, "description", ""),
+                    "created_at": u.created_at.isoformat() if hasattr(u.created_at, "isoformat") else str(u.created_at)
+                })
 
         resp_list = []
-        for r in tracking.responses:
-            resp_list.append({
-                "official_response": r.official_response,
-                "simplified_response": r.simplified_response,
-                "visibility": r.visibility,
-                "created_at": r.created_at.isoformat() if hasattr(r.created_at, "isoformat") else str(r.created_at)
-            })
+        for r in tracking.get("responses", []):
+            if isinstance(r, dict):
+                resp_list.append({
+                    "official_response": r.get("official_response"),
+                    "simplified_response": r.get("simplified_response"),
+                    "visibility": r.get("visibility", "public"),
+                    "created_at": str(r.get("created_at", ""))
+                })
+            else:
+                resp_list.append({
+                    "official_response": getattr(r, "official_response", ""),
+                    "simplified_response": getattr(r, "simplified_response", None),
+                    "visibility": getattr(r, "visibility", "public"),
+                    "created_at": r.created_at.isoformat() if hasattr(r.created_at, "isoformat") else str(r.created_at)
+                })
 
         return {
             "status": "success",
-            "issue_id": issue_id,
-            "current_status": tracking.issue.status.value if hasattr(tracking.issue.status, "value") else str(tracking.issue.status),
-            "title": tracking.issue.title,
-            "area": tracking.issue.area,
+            "issue_id": tracking.get("issue_id", issue_id),
+            "current_status": str(tracking.get("status", "reported")),
+            "title": tracking.get("title", "Civic Issue"),
+            "area": tracking.get("area", "Mysuru"),
             "updates": updates_list,
             "responses": resp_list,
             "source_type": "database",
@@ -279,10 +313,9 @@ def get_issue_priority(issue_id: str) -> Dict[str, Any]:
         if not issue:
             return {"status": "not_found", "message": f"No issue found with ID {issue_id}."}
 
-        complaints = supabase_service.get_issue_complaints(issue_id)
-        accidents = sum(1 for c in complaints if c.accident_reported)
-        injuries = sum(getattr(c, "injuries_count", 0) for c in complaints)
-        duration = complaints[0].duration if complaints else "not_sure"
+        accidents = issue.accident_reports_count or 0
+        injuries = issue.injuries_count or 0
+        factors_dict = (issue.priority_details or {}).get("factors", {}) if isinstance(issue.priority_details, dict) else {}
 
         return {
             "status": "success",
@@ -298,7 +331,7 @@ def get_issue_priority(issue_id: str) -> Dict[str, Any]:
                 "accidents_count": accidents,
                 "injuries_count": injuries,
                 "evidence_count": issue.evidence_count,
-                "duration": duration
+                "score_breakdown": factors_dict
             },
             "source_type": "database",
             "source_label": f"Priority Factors for Issue #{issue_id[:8]}"
@@ -319,7 +352,7 @@ def get_assigned_issues(worker_id: str) -> Dict[str, Any]:
         results = []
         for t in tasks:
             results.append({
-                "assignment_id": t.assignment_id,
+                "assignment_id": t.id,
                 "issue_id": t.issue_id,
                 "title": t.title,
                 "description": t.description,
@@ -330,7 +363,10 @@ def get_assigned_issues(worker_id: str) -> Dict[str, Any]:
                 "priority_level": t.priority_level.value if hasattr(t.priority_level, "value") else str(t.priority_level),
                 "priority_score": t.priority_score,
                 "assigned_at": t.assigned_at.isoformat() if hasattr(t.assigned_at, "isoformat") else str(t.assigned_at),
-                "notes": t.notes
+                "instructions": t.instructions,
+                "priority_directive": t.priority_directive,
+                "target_deadline": t.target_deadline,
+                "required_action": t.required_action
             })
         return {
             "status": "success",
@@ -348,29 +384,29 @@ def get_assigned_issues(worker_id: str) -> Dict[str, Any]:
 def get_worker_issue(issue_id: str, worker_id: str) -> Dict[str, Any]:
     """Retrieves full operational task details for a worker's assigned issue."""
     try:
-        task = supabase_service.get_worker_task_detail(issue_id=issue_id, worker_id=worker_id)
+        task = supabase_service.get_worker_task_detail(task_id_or_issue_id=issue_id, worker_id=worker_id)
         if not task:
             return {"status": "not_found", "message": f"No assigned task found for issue ID {issue_id}."}
 
         return {
             "status": "success",
             "task": {
-                "assignment_id": task.assignment_id,
+                "assignment_id": task.id,
                 "issue_id": task.issue_id,
                 "title": task.title,
                 "description": task.description,
                 "category": task.category,
                 "area": task.area,
                 "landmark": task.landmark,
-                "latitude": task.latitude,
-                "longitude": task.longitude,
                 "status": task.status.value if hasattr(task.status, "value") else str(task.status),
                 "priority_level": task.priority_level.value if hasattr(task.priority_level, "value") else str(task.priority_level),
                 "priority_score": task.priority_score,
                 "assigned_at": task.assigned_at.isoformat() if hasattr(task.assigned_at, "isoformat") else str(task.assigned_at),
-                "notes": task.notes,
-                "evidence_count": len(task.evidence or []),
-                "complaints_count": len(task.complaints or [])
+                "instructions": task.instructions,
+                "priority_directive": task.priority_directive,
+                "target_deadline": task.target_deadline,
+                "required_action": task.required_action,
+                "evidence_count": len(task.citizen_photos or []) + len(task.worker_photos or [])
             },
             "source_type": "database",
             "source_label": f"Assigned Work Order #{issue_id[:8]}"
@@ -383,17 +419,17 @@ def get_worker_issue(issue_id: str, worker_id: str) -> Dict[str, Any]:
 def get_issue_evidence(issue_id: str) -> Dict[str, Any]:
     """Retrieves photos, media URLs, and inspection evidence submitted for an issue."""
     try:
-        evidence = supabase_service.get_issue_evidence(issue_id)
+        detail = supabase_service.get_issue_detail(issue_id)
         results = []
-        for e in evidence:
-            results.append({
-                "id": e.id,
-                "storage_path": e.storage_path,
-                "file_type": e.file_type,
-                "description": e.description,
-                "stage": e.stage,
-                "created_at": e.created_at.isoformat() if hasattr(e.created_at, "isoformat") else str(e.created_at)
-            })
+        for e in detail.evidence or []:
+            if isinstance(e, dict):
+                results.append({
+                    "id": e.get("id"),
+                    "storage_path": e.get("storage_path"),
+                    "file_type": e.get("file_type", "image/jpeg"),
+                    "description": e.get("description"),
+                    "created_at": str(e.get("created_at", ""))
+                })
         return {
             "status": "success",
             "issue_id": issue_id,
@@ -459,17 +495,22 @@ def get_issue_statistics(department: Optional[str] = None, area: Optional[str] =
     """Retrieves high-level municipal statistics on issues, status breakdown, and priority metrics."""
     try:
         stats = supabase_service.get_corporation_dashboard_stats(department=department, area=area)
+        analytics = supabase_service.get_corporation_analytics()
         return {
             "status": "success",
-            "total_issues": stats.total_issues,
+            "total_issues": stats.total_active_issues,
+            "total_active_issues": stats.total_active_issues,
             "critical_issues": stats.critical_issues,
-            "in_progress": stats.in_progress,
-            "resolved": stats.resolved,
-            "avg_resolution_days": stats.avg_resolution_days,
-            "active_workers": stats.active_workers,
-            "priority_breakdown": stats.priority_breakdown,
-            "status_breakdown": stats.status_breakdown,
-            "category_breakdown": stats.category_breakdown,
+            "high_priority_issues": stats.high_priority_issues,
+            "in_progress": stats.in_progress_issues,
+            "resolved": stats.resolved_issues,
+            "total_unresolved": stats.total_unresolved,
+            "avg_resolution_hours": analytics.avg_resolution_hours,
+            "active_workers": len(stats.worker_workloads or []),
+            "priority_breakdown": analytics.by_priority,
+            "status_breakdown": analytics.by_status,
+            "category_breakdown": analytics.by_category,
+            "area_breakdown": analytics.by_area,
             "source_type": "database",
             "source_label": "Mysuru City Corporation Official Analytics"
         }
@@ -508,34 +549,24 @@ def get_worker_assignments(department: Optional[str] = None) -> Dict[str, Any]:
 def get_corroboration_data(issue_id: str) -> Dict[str, Any]:
     """Retrieves multi-source corroboration metrics and independent citizen reports for an issue."""
     try:
-        issue = supabase_service.get_issue_detail(issue_id)
-        if not issue:
+        detail = supabase_service.get_corporation_issue_detail(issue_id)
+        if not detail:
             return {"status": "not_found", "message": f"No issue found with ID {issue_id}."}
 
-        complaints = supabase_service.get_issue_complaints(issue_id)
-        evidence = supabase_service.get_issue_evidence(issue_id)
-
-        reports_summary = []
-        for c in complaints:
-            reports_summary.append({
-                "id": c.id,
-                "text": c.original_text,
-                "area": c.area,
-                "landmark": c.landmark,
-                "accident_reported": c.accident_reported,
-                "duration": c.duration,
-                "created_at": c.created_at.isoformat() if hasattr(c.created_at, "isoformat") else str(c.created_at)
-            })
+        complaints_summary = detail.complaints_summary or {}
+        corrob = detail.corroboration_details or {}
 
         return {
             "status": "success",
-            "issue_id": issue.id,
-            "title": issue.title,
-            "area": issue.area,
-            "total_supporters": issue.support_count,
-            "independent_complaints_count": len(complaints),
-            "evidence_photos_count": len(evidence),
-            "complaint_reports": reports_summary,
+            "issue_id": detail.id,
+            "title": detail.title,
+            "area": detail.area,
+            "total_supporters": detail.support_count,
+            "independent_complaints_count": detail.complaints_count,
+            "evidence_photos_count": len(detail.evidence or []),
+            "corroboration_level": detail.corroboration_level,
+            "corroboration_details": corrob,
+            "complaints_summary": complaints_summary,
             "source_type": "database",
             "source_label": f"Community Corroboration for Issue #{issue_id[:8]}"
         }

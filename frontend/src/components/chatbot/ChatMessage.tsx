@@ -9,6 +9,40 @@ interface ChatMessageProps {
   onActionClick: (action: ChatAction) => void;
 }
 
+function renderFormattedText(text: string): React.ReactNode {
+  const lines = text.split('\n');
+  return lines.map((line, lineIdx) => {
+    const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return <strong key={i}>{part.slice(2, -2)}</strong>;
+      }
+      if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+        return (
+          <code
+            key={i}
+            style={{
+              backgroundColor: 'rgba(15, 23, 42, 0.06)',
+              padding: '1px 5px',
+              borderRadius: '4px',
+              fontSize: '0.82em'
+            }}
+          >
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
+      return part;
+    });
+
+    return (
+      <React.Fragment key={lineIdx}>
+        {parts}
+        {lineIdx < lines.length - 1 && <br />}
+      </React.Fragment>
+    );
+  });
+}
+
 export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onActionClick }) => {
   const isUser = message.sender === 'user';
 
@@ -61,7 +95,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onActionClick
         }
       >
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>
-          {message.text}
+          {isUser ? message.text : renderFormattedText(message.text)}
         </div>
 
         {/* Verified Data Sources */}

@@ -916,7 +916,7 @@ class AIService:
             if role == "corporation":
                 try:
                     c_stats = supabase_service.get_corporation_dashboard_stats(department=department, area=area)
-                    triage_count = c_stats.total_issues
+                    triage_count = c_stats.total_active_issues
                 except Exception:
                     pass
 
