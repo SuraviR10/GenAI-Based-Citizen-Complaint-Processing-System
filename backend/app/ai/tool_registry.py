@@ -51,15 +51,15 @@ CITIZEN_TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "search_issues",
-            "description": "Searches public civic issues in Mysuru by keywords, locality name, or category.",
+            "description": "Search Mysuru civic issues by keyword, ward, or category.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "query": {"type": "string", "description": "Search keyword or problem title"},
-                    "area": {"type": "string", "description": "Mysuru locality (e.g. Gokulam, Kuvempunagar, Vijayanagar)"},
-                    "category": {"type": "string", "description": "Civic category (e.g. Roads & Footpaths, Water & Sewage)"}
+                    "query": {"type": ["string", "null"], "description": "Search keyword (optional)"},
+                    "area": {"type": ["string", "null"], "description": "Mysuru ward e.g. Gokulam, Vijayanagar (optional)"},
+                    "category": {"type": ["string", "null"], "description": "Civic category (optional)"}
                 },
-                "required": ["query"]
+                "required": []
             }
         }
     },
@@ -67,13 +67,13 @@ CITIZEN_TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "find_similar_issues",
-            "description": "Checks whether a similar civic problem has already been reported nearby using semantic embeddings to prevent duplicate tickets.",
+            "description": "Check for duplicate nearby civic issues using semantic embeddings.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "complaint_text": {"type": "string", "description": "The citizen's description of the problem"},
-                    "area": {"type": "string", "description": "Mysuru locality / ward name"},
-                    "landmark": {"type": "string", "description": "Nearby landmark or street name"}
+                    "complaint_text": {"type": "string", "description": "Problem description"},
+                    "area": {"type": ["string", "null"], "description": "Mysuru locality (optional)"},
+                    "landmark": {"type": ["string", "null"], "description": "Nearby landmark (optional)"}
                 },
                 "required": ["complaint_text"]
             }
@@ -181,11 +181,11 @@ CORPORATION_TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "get_priority_issues",
-            "description": "Retrieves the top priority civic issues across Mysuru ranked by deterministic urgency score (0-100).",
+            "description": "Get top priority civic issues ranked by 0-100 urgency score.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "limit": {"type": "integer", "description": "Number of issues to retrieve (default 10)"}
+                    "limit": {"type": ["integer", "null"], "description": "Number of issues (default 5)"}
                 },
                 "required": []
             }
@@ -195,12 +195,12 @@ CORPORATION_TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "get_issue_statistics",
-            "description": "Retrieves high-level municipal statistics on issues, status breakdown, and priority metrics.",
+            "description": "Get Mysuru municipal issue counts, priority breakdown, and resolution metrics.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "department": {"type": "string", "description": "Filter by department (optional)"},
-                    "area": {"type": "string", "description": "Filter by Mysuru locality (optional)"}
+                    "department": {"type": ["string", "null"], "description": "Department filter (optional)"},
+                    "area": {"type": ["string", "null"], "description": "Ward filter (omit for city-wide)"}
                 },
                 "required": []
             }
@@ -210,11 +210,11 @@ CORPORATION_TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "get_worker_assignments",
-            "description": "Retrieves active field crews, their assigned departments, locations, and current workloads.",
+            "description": "Get active field crews, departments, locations, and workloads.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "department": {"type": "string", "description": "Filter by department (optional)"}
+                    "department": {"type": ["string", "null"], "description": "Department filter (optional)"}
                 },
                 "required": []
             }
@@ -289,8 +289,8 @@ class ToolRegistry:
             return tools.get_issue(issue_id=issue_id)
 
         elif tool_name == "search_issues":
-            query = arguments.get("query", "")
-            area = arguments.get("area") or user_area
+            query = arguments.get("query") or ""
+            area = arguments.get("area")
             category = arguments.get("category")
             return tools.search_issues(query=query, area=area, category=category)
 
@@ -360,11 +360,11 @@ class ToolRegistry:
                 }
 
             if tool_name == "get_priority_issues":
-                limit = int(arguments.get("limit", 10))
+                limit = int(arguments.get("limit") or 5)
                 return tools.get_priority_issues(limit=limit)
             elif tool_name == "get_issue_statistics":
                 department = arguments.get("department")
-                area = arguments.get("area") or user_area
+                area = arguments.get("area")
                 return tools.get_issue_statistics(department=department, area=area)
             elif tool_name == "get_worker_assignments":
                 department = arguments.get("department")

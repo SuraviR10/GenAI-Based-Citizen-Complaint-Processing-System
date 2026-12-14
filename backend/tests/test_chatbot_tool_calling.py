@@ -234,3 +234,23 @@ def test_api_chat_corporation_and_worker_roles():
     )
     assert worker_res.status_code == 200
     assert len(worker_res.json()["message"]) > 10
+
+
+def test_chatbot_distinct_answers_and_rag_grounding():
+    """Verifies distinct, grounded responses across RAG, statistics, triage, crew, and citizen queries."""
+    citizen = AuthUser(id="c1000000-0000-0000-0000-000000000001", role="citizen", full_name="Suresh", area="Gokulam")
+    corp = AuthUser(id="c9000000-0000-0000-0000-000000000001", role="corporation", full_name="Commissioner", area="Mysuru")
+
+    r_report = chatbot_service.chat("How do I report a civic problem?", user=citizen, conversation_id="conv_distinct_1")
+    r_prio = chatbot_service.chat("How is the priority score calculated?", user=citizen, conversation_id="conv_distinct_2")
+    r_area = chatbot_service.chat("Issues in Gokulam?", user=citizen, conversation_id="conv_distinct_3")
+    r_stats = chatbot_service.chat("City-wide civic statistics", user=corp, conversation_id="conv_distinct_4")
+    r_triage = chatbot_service.chat("Critical triage issues?", user=corp, conversation_id="conv_distinct_5")
+
+    msgs = [r_report["message"], r_prio["message"], r_area["message"], r_stats["message"], r_triage["message"]]
+    assert all(len(m) > 20 for m in msgs)
+    assert len(set(msgs)) == len(msgs)
+    assert "Report a Problem" in r_report["message"] or "/citizen/report" in r_report["message"]
+    assert "0" in r_prio["message"] and "100" in r_prio["message"]
+    assert "Play Store" not in r_report["message"]
+

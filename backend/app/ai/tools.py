@@ -129,12 +129,13 @@ def get_issue(issue_id: str) -> Dict[str, Any]:
         return {"status": "error", "message": str(e)}
 
 
-def search_issues(query: str, area: Optional[str] = None, category: Optional[str] = None) -> Dict[str, Any]:
+def search_issues(query: str = "", area: Optional[str] = None, category: Optional[str] = None) -> Dict[str, Any]:
     """Searches live civic issues across Mysuru by keywords, locality, and category."""
     try:
         all_issues = supabase_service.list_civic_issues(status="all", limit=50)
         filtered = []
-        q_lower = query.lower().strip()
+        q_lower = (query or "").lower().strip()
+        area_clean = None if not area or area.strip().lower() in ("all", "mysuru", "mysore", "mysuru city-wide") else area.strip()
 
         for i in all_issues:
             # Check text match
@@ -142,8 +143,8 @@ def search_issues(query: str, area: Optional[str] = None, category: Optional[str
             
             # Check area match
             area_match = True
-            if area and area.lower() != "all":
-                area_match = bool(i.area and i.area.lower() == area.lower())
+            if area_clean:
+                area_match = bool(i.area and i.area.lower() == area_clean.lower())
 
             # Check category match
             cat_match = True
@@ -494,10 +495,13 @@ def get_priority_issues(limit: int = 10) -> Dict[str, Any]:
 def get_issue_statistics(department: Optional[str] = None, area: Optional[str] = None) -> Dict[str, Any]:
     """Retrieves high-level municipal statistics on issues, status breakdown, and priority metrics."""
     try:
-        stats = supabase_service.get_corporation_dashboard_stats(department=department, area=area)
+        area_clean = None if not area or area.strip().lower() in ("all", "mysuru", "mysore", "mysuru city-wide") else area.strip()
+        dept_clean = None if not department or department.strip().lower() in ("all", "general") else department.strip()
+        stats = supabase_service.get_corporation_dashboard_stats(department=dept_clean, area=area_clean)
         analytics = supabase_service.get_corporation_analytics()
         return {
             "status": "success",
+            "scope_area": area_clean or "Mysuru City-Wide",
             "total_issues": stats.total_active_issues,
             "total_active_issues": stats.total_active_issues,
             "critical_issues": stats.critical_issues,
@@ -510,9 +514,8 @@ def get_issue_statistics(department: Optional[str] = None, area: Optional[str] =
             "priority_breakdown": analytics.by_priority,
             "status_breakdown": analytics.by_status,
             "category_breakdown": analytics.by_category,
-            "area_breakdown": analytics.by_area,
             "source_type": "database",
-            "source_label": "Mysuru City Corporation Official Analytics"
+            "source_label": f"MCC Official Analytics ({area_clean or 'City-Wide'})"
         }
     except Exception as e:
         logger.error(f"Error in get_issue_statistics: {e}")

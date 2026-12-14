@@ -12,9 +12,13 @@ interface ChatMessageProps {
 function renderFormattedText(text: string): React.ReactNode {
   const lines = text.split('\n');
   return lines.map((line, lineIdx) => {
-    const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
+    const cleanedLine = line.replace(/^#{1,4}\s+/, '');
+    const parts = cleanedLine.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g).map((part, i) => {
       if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
         return <strong key={i}>{part.slice(2, -2)}</strong>;
+      }
+      if (part.startsWith('*') && part.endsWith('*') && part.length > 2 && !part.startsWith('**')) {
+        return <em key={i}>{part.slice(1, -1)}</em>;
       }
       if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
         return (

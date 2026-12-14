@@ -40,10 +40,6 @@ function extractKeywords(text: string): string[] {
 
 class ApiClient {
   public async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-    if (!API_BASE && import.meta.env.PROD) {
-      throw new Error('No backend API_BASE configured');
-    }
-
     const url = `${API_BASE}${endpoint}`;
     const authHeaders: Record<string, string> = {};
 

@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from app.config import settings
 from app.auth import AuthUser
 from app.ai.tool_registry import ToolRegistry
+from app.ai.rag_service import rag_service
 from app.ai.response_validator import ResponseValidator
 from app.prompts import get_prompt
 
@@ -120,30 +121,38 @@ class ChatbotService:
         client = self.groq_client
         permitted_tools = ToolRegistry.get_tools_for_role(user.role)
 
+        # Pre-retrieve relevant MCC knowledge documents (RAG) for grounded context
+        rag_docs = rag_service.retrieve_relevant_knowledge(message, top_k=2, threshold=0.20)
+        rag_block = ""
+        executed_tool_results: List[Dict[str, Any]] = []
+        if rag_docs:
+            rag_snippets = "\n".join([f"- [{d['title']}]: {d['content']}" for d in rag_docs])
+            rag_block = f"\nRELEVANT MCC KNOWLEDGE BASE (RAG):\n{rag_snippets}\n"
+            executed_tool_results.append({
+                "status": "success",
+                "source_type": "rag_knowledge_base",
+                "source_label": f"MCC Guideline: {rag_docs[0]['title']}"
+            })
+
         context_line = f"Current UI Context / Page: {context}\n" if context else ""
         system_instruction = (
-            f"You are the official CivicConnect AI Assistant for Mysuru Municipal Corporation (MCC).\n"
-            f"User Role: {user.role.upper()}\n"
-            f"User Name: {user.full_name or 'Resident'}\n"
-            f"User Locality / Ward: {user.area or 'Gokulam'}\n"
-            f"User Department: {user.department or 'General'}\n"
+            f"You are the CivicConnect AI Assistant for Mysuru City Corporation (MCC).\n"
+            f"Role: {user.role.upper()} | Name: {user.full_name or 'Resident'} | Ward: {user.area or 'Gokulam'} | Language: {language}\n"
             f"{context_line}"
-            f"Requested Language: {language}\n\n"
-            f"STRICT CIVIC OPERATING RULES:\n"
-            f"1. You MUST call tools whenever real application data is needed (e.g. issues, complaints, tasks, priority factors, support counts, search).\n"
-            f"2. ZERO HALLUCINATION RULE: NEVER invent complaint IDs, issue titles, supporter numbers, or completion dates. Only state factual data returned by tools.\n"
-            f"3. Always respond strictly in the requested language: English, Kannada (ಕನ್ನಡ), or Hindi (हिन्दी).\n"
-            f"4. If no records are found, clearly state that in a friendly, helpful tone.\n"
-            f"5. Format responses as short, readable paragraphs or compact bullet points (avoid wide Markdown tables).\n"
+            f"{rag_block}\n"
+            f"OPERATING RULES:\n"
+            f"1. Call tools for live data (issues, complaints, tasks, priority factors, statistics, crews). Pass null or omit optional arguments if not needed.\n"
+            f"2. ZERO HALLUCINATION: Only cite IDs, titles, counts, and statuses from tools or RAG context. CivicConnect AI web portal IS the reporting tool (direct users to 'Report a Problem', NEVER invent external websites or Play Store apps).\n"
+            f"3. Answer the user's specific question directly in {language} (English, Kannada, or Hindi). Do NOT repeat generic greetings.\n"
+            f"4. Format as short bullets or paragraphs. NEVER use Markdown tables (| ... |).\n"
         )
 
         messages_payload: List[Dict[str, Any]] = [{"role": "system", "content": system_instruction}]
         
-        # Add conversation history
-        for m in self.memory.get_history(conversation_id)[-6:]:
+        # Add conversation history (keep last 4 turns to stay compact)
+        for m in self.memory.get_history(conversation_id)[-4:]:
             messages_payload.append(m)
 
-        executed_tool_results: List[Dict[str, Any]] = []
         raw_text = ""
 
         # Execute up to 2 tool-calling iterations cleanly
@@ -250,98 +259,140 @@ class ChatbotService:
         executed_tool_results: List[Dict[str, Any]] = []
 
         # -------------------------------------------------------------
-        # Intent A: Worker Tasks & Operations (Worker Role)
+        # Intent A: Worker Tasks, Priority Task & Inspection Guidelines
         # -------------------------------------------------------------
-        if role_clean == "worker" and ("task" in q or "work" in q or "assigned" in q or "ಕಾರ್ಯ" in q or "ಕೆಲಸ" in q or "काम" in q or "कार्य" in q):
+        if role_clean == "worker" and any(k in q for k in ("photo", "inspection", "guideline", "protocol", "complete", "ಫೋಟೋ", "ತಪಾಸಣೆ", "फोटो", "निरीक्षण")):
+            rag_res = ToolRegistry.execute_tool("get_help_information", {"query": "field worker inspection photo"}, user.id, user.role, user.area)
+            executed_tool_results.append(rag_res)
+            if "kannada" in language.lower():
+                msg = (
+                    "ಫೀಲ್ಡ್ ವರ್ಕರ್ ತಪಾಸಣೆ ಮತ್ತು ಫೋಟೋ ಮಾರ್ಗಸೂಚಿ:\n"
+                    "1. ಸ್ಥಳಕ್ಕೆ ತಲುಪಿದಾಗ ಸ್ಥಿತಿಯನ್ನು 'Inspection' ಗೆ ಬದಲಿಸಿ ಮೊದಲು ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.\n"
+                    "2. ದುರಸ್ತಿ ನಡೆಯುತ್ತಿರುವಾಗ 'In Progress' ಟಿಪ್ಪಣಿಗಳನ್ನು ದಾಖಲಿಸಿ.\n"
+                    "3. ಕೆಲಸ ಮುಗಿದ ನಂತರ 'Completed' ಮಾಡಿ ಸ್ಪಷ್ಟವಾದ ನಂತರದ ಫೋಟೋಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ."
+                )
+            elif "hindi" in language.lower():
+                msg = (
+                    "फील्ड वर्कर निरीक्षण और फोटो दिशानिर्देश:\n"
+                    "1. स्थल पर पहुंचकर स्थिति को 'Inspection' पर सेट करें और मरम्मत से पहले के फोटो अपलोड करें।\n"
+                    "2. मरम्मत के दौरान 'In Progress' प्रगति नोट्स दर्ज करें।\n"
+                    "3. कार्य पूरा होने पर स्पष्ट बाद के फोटो के साथ 'Completed' सबमिट करें।"
+                )
+            else:
+                msg = (
+                    "Field Worker Inspection & Photo Guidelines:\n"
+                    "• Phase 1 (Inspection): On arrival, set status to 'Inspection' and upload clear before-repair photos.\n"
+                    "• Phase 2 (In Progress): Record repair notes (asphalt work, pipe replacement, or drain clearing).\n"
+                    "• Phase 3 (Completed): Upload clear after-repair proof photos and completion notes."
+                )
+
+        elif role_clean == "worker" and any(k in q for k in ("task", "work", "assigned", "priority", "highest", "ಕಾರ್ಯ", "ಕೆಲಸ", "काम", "कार्य")):
             tool_res = ToolRegistry.execute_tool("get_assigned_issues", {}, user.id, user.role, user.area)
             executed_tool_results.append(tool_res)
             tasks = tool_res.get("tasks", [])
+            if "priority" in q or "highest" in q or "urgent" in q:
+                tasks = sorted(tasks, key=lambda x: x.get("priority_score", 0), reverse=True)
 
             if tasks:
-                task_items_en = "; ".join([f"'{t['title']}' at {t['area']} (Status: {t['status']}, Priority: {t['priority_level']})" for t in tasks])
-                task_items_kn = "; ".join([f"'{t['title']}' - {t['area']} (ಸ್ಥಿತಿ: {t['status']}, ಆದ್ಯತೆ: {t['priority_level']})" for t in tasks])
-                task_items_hi = "; ".join([f"'{t['title']}' - {t['area']} (स्थिति: {t['status']}, प्राथमिकता: {t['priority_level']})" for t in tasks])
+                task_items_en = "\n".join([f"• {t['title']} ({t['area']}) — Status: {t['status']}, Priority: {t['priority_level'].upper()} ({t['priority_score']}/100)" for t in tasks[:5]])
+                task_items_kn = "\n".join([f"• {t['title']} ({t['area']}) — ಸ್ಥಿತಿ: {t['status']}, ಆದ್ಯತೆ: {t['priority_level'].upper()}" for t in tasks[:5]])
+                task_items_hi = "\n".join([f"• {t['title']} ({t['area']}) — स्थिति: {t['status']}, प्राथमिकता: {t['priority_level'].upper()}" for t in tasks[:5]])
 
                 if "kannada" in language.lower():
-                    msg = (
-                        f"ಮೈಸೂರು ಮಹಾನಗರ ಪಾಲಿಕೆ (MCC) ಲೈವ್ ಡೇಟಾ: ನಿಮ್ಮ ಖಾತೆಗೆ ಪ್ರಸ್ತುತ {len(tasks)} ಕಾರ್ಯಗಳು ನಿಯೋಜಿಸಲ್ಪಟ್ಟಿವೆ:\n\n"
-                        f"{task_items_kn}\n\n"
-                        f"ಸ್ಥಳಕ್ಕೆ ತಲುಪಿದಾಗ 'Start Inspection' ಕ್ಲಿಕ್ ಮಾಡಿ ಆರಂಭಿಕ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ."
-                    )
+                    msg = f"ಮೈಸೂರು ಪಾಲಿಕೆ (MCC) ಲೈವ್ ಕಾರ್ಯಗಳು ({len(tasks)} ನಿಯೋಜಿತ):\n\n{task_items_kn}"
                 elif "hindi" in language.lower():
-                    msg = (
-                        f"मैसूर नगर निगम (MCC) लाइव डेटा: आपके खाते में वर्तमान में {len(tasks)} कार्य आवंटित हैं:\n\n"
-                        f"{task_items_hi}\n\n"
-                        f"कार्यस्थल पर पहुंचकर 'Start Inspection' के साथ प्रारंभिक फोटो अपलोड करें।"
-                    )
+                    msg = f"मैसूर नगर निगम (MCC) सक्रिय कार्य ({len(tasks)} आवंटित):\n\n{task_items_hi}"
                 else:
-                    msg = (
-                        f"MCC Live Records: You currently have {len(tasks)} active assigned task(s):\n\n"
-                        f"{task_items_en}\n\n"
-                        f"Upon arriving on site, click 'Start Inspection' to record before-repair photos and notes."
-                    )
+                    msg = f"Your Assigned MCC Tasks ({len(tasks)} total):\n\n{task_items_en}"
             else:
                 if "kannada" in language.lower():
-                    msg = "ನಿಮ್ಮ ಸರದಿಯಲ್ಲಿ ಪ್ರಸ್ತುತ ಯಾವುದೇ ಬಾಕಿ ಕೆಲಸಗಳಿಲ್ಲ. ಹೊಸ ಕಾಮಗಾರಿ ನಿಯೋಜನೆಯಾದಾಗ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ."
+                    msg = "ನಿಮ್ಮ ಸರದಿಯಲ್ಲಿ ಪ್ರಸ್ತುತ ಯಾವುದೇ ಬಾಕಿ ಕೆಲಸಗಳಿಲ್ಲ."
                 elif "hindi" in language.lower():
                     msg = "आपकी कार्य सूची में वर्तमान में कोई लंबित कार्य नहीं है।"
                 else:
                     msg = "You currently have no pending tasks assigned in your queue."
 
         # -------------------------------------------------------------
-        # Intent B: Corporation Triage & Statistics (Corporation Role)
+        # Intent B: Corporation Crew Assignments, Triage & Statistics
         # -------------------------------------------------------------
-        elif role_clean == "corporation" and ("triage" in q or "priority" in q or "backlog" in q or "statistic" in q or "summary" in q or "ಆದ್ಯತೆ" in q or "ಬಾಕಿ" in q or "ವಾರ್ಡ್" in q or "प्राथमिकता" in q):
+        elif role_clean == "corporation" and any(k in q for k in ("crew", "worker", "roster", "staff", "ಸಿಬ್ಬಂದಿ", "ಕೆಲಸಗಾರ", "कार्यकर्ता")):
+            crew_res = ToolRegistry.execute_tool("get_worker_assignments", {}, user.id, user.role, user.area)
+            executed_tool_results.append(crew_res)
+            workers = crew_res.get("workers", [])
+            if workers:
+                w_lines = "\n".join([f"• {w['full_name']} — {w['department']} ({w.get('area') or 'Mysuru'}), Status: {w['worker_status']}, Active Tasks: {w['active_tasks_count']}" for w in workers[:6]])
+                msg = f"Active Mysuru Field Crew Roster ({len(workers)} workers):\n\n{w_lines}"
+            else:
+                msg = "No field crew records are currently available."
+
+        elif role_clean == "corporation" and any(k in q for k in ("statistic", "summary", "city-wide", "count", "breakdown", "analytics", "ಸಂಖ್ಯೆ", "ವರದಿ", "सांख्यिकी", "आंकड़े")):
+            stat_res = ToolRegistry.execute_tool("get_issue_statistics", {}, user.id, user.role, user.area)
+            executed_tool_results.append(stat_res)
+
+            total_count = stat_res.get("total_active_issues", 0)
+            crit_count = stat_res.get("critical_issues", 0)
+            high_count = stat_res.get("high_priority_issues", 0)
+            in_prog = stat_res.get("in_progress", 0)
+            resolved = stat_res.get("resolved", 0)
+            active_workers = stat_res.get("active_workers", 0)
+            by_cat = stat_res.get("category_breakdown", {})
+            cat_str = ", ".join([f"{k}: {v}" for k, v in list(by_cat.items())[:4]]) or "N/A"
+
+            if "kannada" in language.lower():
+                msg = (
+                    f"ಮೈಸೂರು ನಗರದ ಒಟ್ಟು ಅಂಕಿಅಂಶಗಳು:\n"
+                    f"• ಸಕ್ರಿಯ ಸಮಸ್ಯೆಗಳು: {total_count} (Critical: {crit_count}, High: {high_count})\n"
+                    f"• ಪ್ರಗತಿಯಲ್ಲಿ: {in_prog} | ಪರಿಹರಿಸಲಾಗಿದೆ: {resolved}\n"
+                    f"• ಸಕ್ರಿಯ ಸಿಬ್ಬಂದಿ: {active_workers}\n"
+                    f"• ವಿಭಾಗವಾರು: {cat_str}"
+                )
+            elif "hindi" in language.lower():
+                msg = (
+                    f"मैसूर शहर-व्यापी नागरिक सांख्यिकी:\n"
+                    f"• सक्रिय मामले: {total_count} (Critical: {crit_count}, High: {high_count})\n"
+                    f"• प्रगति पर: {in_prog} | हल किए गए: {resolved}\n"
+                    f"• सक्रिय कार्यकर्ता: {active_workers}\n"
+                    f"• श्रेणीवार: {cat_str}"
+                )
+            else:
+                msg = (
+                    f"Mysuru City-Wide Civic Statistics:\n"
+                    f"• Active Issues: {total_count} ({crit_count} Critical, {high_count} High priority)\n"
+                    f"• In Progress: {in_prog} | Resolved: {resolved} | Field Workers: {active_workers}\n"
+                    f"• Category Breakdown: {cat_str}"
+                )
+
+        elif role_clean == "corporation" and any(k in q for k in ("triage", "priority", "critical", "backlog", "ಆದ್ಯತೆ", "ಬಾಕಿ", "ವಾರ್ಡ್", "प्राथमिकता")):
             tool_res = ToolRegistry.execute_tool("get_priority_issues", {"limit": 5}, user.id, user.role, user.area)
-            stat_res = ToolRegistry.execute_tool("get_issue_statistics", {"area": user_area}, user.id, user.role, user.area)
-            executed_tool_results.extend([tool_res, stat_res])
+            executed_tool_results.append(tool_res)
 
             issues = tool_res.get("issues", [])
             crit_count = tool_res.get("critical_count", 0)
             high_count = tool_res.get("high_count", 0)
-            total_count = stat_res.get("total_issues", len(issues))
 
-            top_iss_str_en = "; ".join([f"'{i['title']}' in {i['area']} (Score: {i['priority_score']}, Status: {i['status']})" for i in issues[:3]])
-            top_iss_str_kn = "; ".join([f"'{i['title']}' - {i['area']} (ಅಂಕ: {i['priority_score']}, ಸ್ಥಿತಿ: {i['status']})" for i in issues[:3]])
-            top_iss_str_hi = "; ".join([f"'{i['title']}' - {i['area']} (स्कोर: {i['priority_score']}, स्थिति: {i['status']})" for i in issues[:3]])
+            top_iss_str_en = "\n".join([f"• {i['title']} ({i['area']}) — Score: {i['priority_score']}/100 ({i['priority_level'].upper()}), Status: {i['status']}" for i in issues[:4]])
+            top_iss_str_kn = "\n".join([f"• {i['title']} ({i['area']}) — ಅಂಕ: {i['priority_score']}, ಸ್ಥಿತಿ: {i['status']}" for i in issues[:4]])
+            top_iss_str_hi = "\n".join([f"• {i['title']} ({i['area']}) — स्कोर: {i['priority_score']}, स्थिति: {i['status']}" for i in issues[:4]])
 
             if "kannada" in language.lower():
-                msg = (
-                    f"ಮೈಸೂರು ಮಹಾನಗರ ಪಾಲಿಕೆ (MCC) ಲೈವ್ ಟ್ರಯೇಜ್ ವರದಿ:\n"
-                    f"• ಒಟ್ಟು ಸಕ್ರಿಯ ಸಾರ್ವಜನಿಕ ಸಮಸ್ಯೆಗಳು: {total_count}\n"
-                    f"• ತುರ್ತು / ಅಧಿಕ ಆದ್ಯತೆ: {crit_count} Critical, {high_count} High\n"
-                    f"• ಪ್ರಮುಖ ಸಮಸ್ಯೆಗಳು: {top_iss_str_kn}\n\n"
-                    f"ವಿವರವಾದ ಪರಿಶೀಲನೆಗೆ ಕೆಳಗಿನ 'Priority Triage' ಆಯ್ಕೆ ಬಳಸಿ."
-                )
+                msg = f"ತುರ್ತು ಆದ್ಯತಾ ಟ್ರಯೇಜ್ ಪಟ್ಟಿ ({crit_count} Critical, {high_count} High):\n\n{top_iss_str_kn}"
             elif "hindi" in language.lower():
-                msg = (
-                    f"मैसूर नगर निगम (MCC) लाइव ट्राइएज रिपोर्ट:\n"
-                    f"• कुल सक्रिय नागरिक समस्याएं: {total_count}\n"
-                    f"• आपातकालीन / उच्च प्राथमिकता: {crit_count} Critical, {high_count} High\n"
-                    f"• शीर्ष मामले: {top_iss_str_hi}\n\n"
-                    f"विस्तृत समीक्षा के लिए 'Priority Triage' विकल्प चुनें।"
-                )
+                msg = f"प्राथमिकता ट्राइएज कतार ({crit_count} Critical, {high_count} High):\n\n{top_iss_str_hi}"
             else:
-                msg = (
-                    f"MCC Live Triage & Operations Summary:\n"
-                    f"• Total Active Civic Issues: {total_count}\n"
-                    f"• Urgency Breakdown: {crit_count} Critical, {high_count} High priority\n"
-                    f"• Top Priority Issues: {top_iss_str_en}\n\n"
-                    f"Click 'Priority Triage' below to review corroboration or assign field crews."
-                )
+                msg = f"MCC Priority Triage Queue ({crit_count} Critical, {high_count} High):\n\n{top_iss_str_en}"
 
         # -------------------------------------------------------------
         # Intent C: User Complaints & Tracking ("Show my complaints")
         # -------------------------------------------------------------
-        elif "my complaint" in q or "my report" in q or "ನನ್ನ ದೂರು" in q or "ನನ್ನ ವರದಿ" in q or "मेरी शिकायत" in q or "मेरे रिपोर्ट" in q:
+        elif any(k in q for k in ("my complaint", "my report", "i reported", "i filed", "my submission", "ನನ್ನ ದೂರು", "ನನ್ನ ವರದಿ", "मेरी शिकायत", "मेरे रिपोर्ट")):
             tool_res = ToolRegistry.execute_tool("get_my_complaints", {}, user.id, user.role, user.area)
             executed_tool_results.append(tool_res)
             complaints = tool_res.get("complaints", [])
 
             if complaints:
-                cmp_str_en = "\n".join([f"• #{c['complaint_id'][:8]}: {c['description']} ({c['area']}) - Status: {c['status']}" for c in complaints[:4]])
-                cmp_str_kn = "\n".join([f"• #{c['complaint_id'][:8]}: {c['description']} ({c['area']}) - ಸ್ಥಿತಿ: {c['status']}" for c in complaints[:4]])
-                cmp_str_hi = "\n".join([f"• #{c['complaint_id'][:8]}: {c['description']} ({c['area']}) - स्थिति: {c['status']}" for c in complaints[:4]])
+                cmp_str_en = "\n".join([f"• #{c['complaint_id'][:8]}: {c['description']} ({c['area']}) — Status: {c['status']}" for c in complaints[:4]])
+                cmp_str_kn = "\n".join([f"• #{c['complaint_id'][:8]}: {c['description']} ({c['area']}) — ಸ್ಥಿತಿ: {c['status']}" for c in complaints[:4]])
+                cmp_str_hi = "\n".join([f"• #{c['complaint_id'][:8]}: {c['description']} ({c['area']}) — स्थिति: {c['status']}" for c in complaints[:4]])
 
                 if "kannada" in language.lower():
                     msg = f"ನೀವು ಮೈಸೂರು ಪಾಲಿಕೆಗೆ ಸಲ್ಲಿಸಿರುವ ಒಟ್ಟು {len(complaints)} ದೂರುಗಳು:\n\n{cmp_str_kn}"
@@ -355,7 +406,7 @@ class ChatbotService:
                 elif "hindi" in language.lower():
                     msg = "आपके खाते में अभी कोई शिकायत दर्ज नहीं है। नई शिकायत के लिए 'Report a Problem' पर क्लिक करें।"
                 else:
-                    msg = "You haven't reported any complaints yet. Click 'Report a Problem' to file a new issue."
+                    msg = "You haven't reported any complaints yet (or please sign in to view your account history). Click 'Report a Problem' to file a new issue."
 
         # -------------------------------------------------------------
         # Intent D: Supported Issues ("Which problems do I support?")
@@ -366,9 +417,9 @@ class ChatbotService:
             supported = tool_res.get("supported_issues", [])
 
             if supported:
-                sup_str_en = "\n".join([f"• {s['title']} ({s['area']}) - Supporters: {s['support_count']}, Status: {s['status']}" for s in supported[:4]])
-                sup_str_kn = "\n".join([f"• {s['title']} ({s['area']}) - ಒಟ್ಟು ಬೆಂಬಲಿಗರು: {s['support_count']}, ಸ್ಥಿತಿ: {s['status']}" for s in supported[:4]])
-                sup_str_hi = "\n".join([f"• {s['title']} ({s['area']}) - कुल समर्थक: {s['support_count']}, स्थिति: {s['status']}" for s in supported[:4]])
+                sup_str_en = "\n".join([f"• {s['title']} ({s['area']}) — Supporters: {s['support_count']}, Status: {s['status']}" for s in supported[:4]])
+                sup_str_kn = "\n".join([f"• {s['title']} ({s['area']}) — ಒಟ್ಟು ಬೆಂಬಲಿಗರು: {s['support_count']}, ಸ್ಥಿತಿ: {s['status']}" for s in supported[:4]])
+                sup_str_hi = "\n".join([f"• {s['title']} ({s['area']}) — कुल समर्थक: {s['support_count']}, स्थिति: {s['status']}" for s in supported[:4]])
 
                 if "kannada" in language.lower():
                     msg = f"ನೀವು ಬೆಂಬಲ ನೀಡಿರುವ {len(supported)} ಸಾರ್ವಜನಿಕ ಸಮಸ್ಯೆಗಳು:\n\n{sup_str_kn}"
@@ -387,9 +438,19 @@ class ChatbotService:
         # -------------------------------------------------------------
         # Intent E: Area Specific Query ("Issues in Gokulam", "Problems near me")
         # -------------------------------------------------------------
-        elif "near" in q or "area" in q or "gokulam" in q or "kuvempunagar" in q or "vijayanagar" in q or "hebbal" in q or "ಪ್ರದೇಶ" in q or "ಹತ್ತಿರ" in q or "क्षेत्र" in q or "पास" in q:
+        elif any(k in q for k in (
+            "near", "my area", "in area", "ward", "issues in", "problems in",
+            "gokulam", "kuvempunagar", "vijayanagar", "hebbal", "jayalakshmipuram",
+            "saraswathipuram", "nazarbad", "jp nagar", "vontikoppal", "dattagalli",
+            "yadavagiri", "bannimantap", "siddhartha", "chamundipuram",
+            "ಪ್ರದೇಶ", "ಹತ್ತಿರ", "ಬಡಾವಣೆ", "क्षेत्र", "पास"
+        )):
             target_area = user_area
-            for known_area in ("Gokulam", "Kuvempunagar", "Vijayanagar", "Hebbal", "Jayalakshmipuram", "Saraswathipuram", "Nazarbad", "JP Nagar"):
+            for known_area in (
+                "Gokulam", "Kuvempunagar", "Vijayanagar", "Hebbal", "Jayalakshmipuram",
+                "Saraswathipuram", "Nazarbad", "JP Nagar", "Vontikoppal", "Dattagalli",
+                "Yadavagiri", "Bannimantap", "Siddhartha Layout", "Chamundipuram"
+            ):
                 if known_area.lower() in q:
                     target_area = known_area
                     break
@@ -399,16 +460,16 @@ class ChatbotService:
             issues = tool_res.get("issues", [])
 
             if issues:
-                area_iss_en = "\n".join([f"• {i['title']} (Priority: {i['priority_level']}, Supporters: {i['support_count']}, Status: {i['status']})" for i in issues[:4]])
-                area_iss_kn = "\n".join([f"• {i['title']} (ಆದ್ಯತೆ: {i['priority_level']}, ಬೆಂಬಲಿಗರು: {i['support_count']}, ಸ್ಥಿತಿ: {i['status']})" for i in issues[:4]])
-                area_iss_hi = "\n".join([f"• {i['title']} (प्राथमिकता: {i['priority_level']}, समर्थक: {i['support_count']}, स्थिति: {i['status']})" for i in issues[:4]])
+                area_iss_en = "\n".join([f"• {i['title']} — Priority: {i['priority_level'].upper()} ({i['priority_score']}/100), Supporters: {i['support_count']}, Status: {i['status']}" for i in issues[:4]])
+                area_iss_kn = "\n".join([f"• {i['title']} — ಆದ್ಯತೆ: {i['priority_level'].upper()}, ಬೆಂಬಲಿಗರು: {i['support_count']}, ಸ್ಥಿತಿ: {i['status']}" for i in issues[:4]])
+                area_iss_hi = "\n".join([f"• {i['title']} — प्राथमिकता: {i['priority_level'].upper()}, समर्थक: {i['support_count']}, स्थिति: {i['status']}" for i in issues[:4]])
 
                 if "kannada" in language.lower():
-                    msg = f"{target_area} (ಮೈಸೂರು) ಲೈವ್ ವರದಿಗಳು ({len(issues)} ಸಮಸ್ಯೆಗಳು ದಾಖಲಾಗಿವೆ):\n\n{area_iss_kn}\n\nನೀವು ಈ ಸಮಸ್ಯೆಗೆ ಬೆಂಬಲ ನೀಡಬಹುದು ಅಥವಾ ಹೊಸ ವರದಿ ಸಲ್ಲಿಸಬಹುದು."
+                    msg = f"{target_area} (ಮೈಸೂರು) ಲೈವ್ ವರದಿಗಳು ({len(issues)} ಸಮಸ್ಯೆಗಳು ದಾಖಲಾಗಿವೆ):\n\n{area_iss_kn}"
                 elif "hindi" in language.lower():
-                    msg = f"{target_area} (मैसूर) लाइव रिपोर्ट ({len(issues)} समस्याएं दर्ज):\n\n{area_iss_hi}\n\nआप इन समस्याओं का समर्थन कर सकते हैं या नई रिपोर्ट दर्ज कर सकते हैं।"
+                    msg = f"{target_area} (मैसूर) लाइव रिपोर्ट ({len(issues)} समस्याएं दर्ज):\n\n{area_iss_hi}"
                 else:
-                    msg = f"Live Civic Issues in {target_area}, Mysuru ({len(issues)} reported):\n\n{area_iss_en}\n\nClick 'Explore Community Issues' to support an existing problem."
+                    msg = f"Live Civic Issues in {target_area}, Mysuru ({len(issues)} reported):\n\n{area_iss_en}"
             else:
                 if "kannada" in language.lower():
                     msg = f"{target_area} ನಲ್ಲಿ ಪ್ರಸ್ತುತ ಯಾವುದೇ ಬಾಕಿ ಸಮಸ್ಯೆಗಳಿಲ್ಲ. ಹೊಸ ಸಮಸ್ಯೆ ಕಂಡರೆ ವರದಿ ಮಾಡಿ."
@@ -418,61 +479,64 @@ class ChatbotService:
                     msg = f"No open civic issues are currently reported in {target_area}, Mysuru."
 
         # -------------------------------------------------------------
-        # Intent F: Priority Explanation ("Why is this issue Critical?")
+        # Intent F: Priority Calculation (RAG) vs Issue Critical Explanation
         # -------------------------------------------------------------
-        elif "priority" in q or "critical" in q or "score" in q or "ಆದ್ಯತೆ" in q or "ಅಂಕ" in q or "प्राथमिकता" in q:
-            # Query top issue or search
-            search_res = ToolRegistry.execute_tool("search_issues", {"query": "pothole", "area": user_area}, user.id, user.role, user.area)
-            executed_tool_results.append(search_res)
-            issues = search_res.get("issues", [])
-
-            if issues:
-                top_i = issues[0]
-                p_res = ToolRegistry.execute_tool("get_issue_priority", {"issue_id": top_i["id"]}, user.id, user.role, user.area)
-                executed_tool_results.append(p_res)
-                factors = p_res.get("factors", {})
-
-                if "kannada" in language.lower():
-                    msg = (
-                        f"ಆದ್ಯತೆಯ ಲೆಕ್ಕಾಚಾರ ({top_i['title']}):\n"
-                        f"• ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ: {top_i['priority_level'].upper()} ({top_i['priority_score']}/100)\n"
-                        f"• ನಾಗರಿಕರ ಬೆಂಬಲ: {factors.get('support_count', 0)} ಬೆಂಬಲಿಗರು\n"
-                        f"• ಅಪಘಾತಗಳ ವರದಿ: {factors.get('accidents_count', 0)}\n"
-                        f"• ಗಾಯಗೊಂಡವರ ಸಂಖ್ಯೆ: {factors.get('injuries_count', 0)}\n\n"
-                        f"ಆದ್ಯತೆಯನ್ನು ಯಾವುದೇ AI ಅಥವಾ ವ್ಯಕ್ತಿ ಯಾದೃಚ್ಛಿಕವಾಗಿ ನಿರ್ಧರಿಸುವುದಿಲ್ಲ. ಸುರಕ್ಷತೆ, ಅಪಘಾತಗಳು ಮತ್ತು ಸಮುದಾಯದ ಬೆಂಬಲದ ಗಣಿತೀಯ ಸೂತ್ರದ ಮೂಲಕ ನಿರ್ಧರಿಸಲಾಗುತ್ತದೆ."
-                    )
-                elif "hindi" in language.lower():
-                    msg = (
-                        f"प्राथमिकता गणना ({top_i['title']}):\n"
-                        f"• वर्तमान स्थिति: {top_i['priority_level'].upper()} ({top_i['priority_score']}/100)\n"
-                        f"• नागरिकों का समर्थन: {factors.get('support_count', 0)} समर्थक\n"
-                        f"• दर्ज दुर्घटनाएं: {factors.get('accidents_count', 0)}\n"
-                        f"• चोटों की संख्या: {factors.get('injuries_count', 0)}\n\n"
-                        f"प्राथमिकता किसी AI द्वारा मनमाने ढंग से तय नहीं की जाती, बल्कि सुरक्षा, दुर्घटनाओं और नागरिक समर्थन के आधार पर गणना की जाती है।"
-                    )
-                else:
-                    msg = (
-                        f"Priority Factors for '{top_i['title']}':\n"
-                        f"• Evaluated Priority: {top_i['priority_level'].upper()} (Score: {top_i['priority_score']}/100)\n"
-                        f"• Community Support: {factors.get('support_count', 0)} verified supporters\n"
-                        f"• Reported Accidents: {factors.get('accidents_count', 0)}\n"
-                        f"• Reported Injuries: {factors.get('injuries_count', 0)}\n\n"
-                        f"CivicConnect AI uses a strict deterministic formula based on real safety risks and community corroboration."
-                    )
-            else:
-                rag_res = ToolRegistry.execute_tool("get_help_information", {"query": "how priority score calculated"}, user.id, user.role, user.area)
+        elif any(k in q for k in ("priority", "critical", "score", "ಆದ್ಯತೆ", "ಅಂಕ", "प्राथमिकता")):
+            is_formula_question = any(k in q for k in ("how", "calculate", "formula", "criteria", "ಹೇಗೆ", "कैसे"))
+            if is_formula_question:
+                rag_res = ToolRegistry.execute_tool("get_help_information", {"query": "how is the priority score calculated"}, user.id, user.role, user.area)
                 executed_tool_results.append(rag_res)
+                docs = rag_res.get("knowledge_documents", [])
                 if "kannada" in language.lower():
-                    msg = "ಆದ್ಯತಾ ಅಂಕ (Priority Score 0-100): ಸಾರ್ವಜನಿಕ ಸುರಕ್ಷತೆ, ಅಪಘಾತಗಳು, ಗಾಯಗಳು, ಬಾಕಿ ಇರುವ ಸಮಯ ಮತ್ತು ಬೆಂಬಲದ ಆಧಾರದ ಮೇಲೆ ಕಟ್ಟುನಿಟ್ಟಾದ ಗಣಿತೀಯ ಸೂತ್ರದ ಮೂಲಕ ಲೆಕ್ಕಹಾಕಲಾಗುತ್ತದೆ."
+                    msg = "ಆದ್ಯತಾ ಅಂಕ (Priority Score 0-100): ಸಾರ್ವಜನಿಕ ಸುರಕ್ಷತೆ (0-25), ಅಪಘಾತಗಳು (0-20), ಗಾಯಗಳು (0-15), ಸಮುದಾಯದ ಬೆಂಬಲ (0-15), ಬಾಕಿ ಅವಧಿ (0-10), ಫೋಟೋ ಪುರಾವೆ (0-10) ಮತ್ತು ವರ್ಗದ ಅಪಾಯ (0-5) ಆಧಾರದ ಮೇಲೆ ಗಣಿತೀಯವಾಗಿ ಲೆಕ್ಕಹಾಕಲಾಗುತ್ತದೆ."
                 elif "hindi" in language.lower():
-                    msg = "प्राथमिकता स्कोर (0-100): सुरक्षा खतरों, दुर्घटनाओं, चोटों और नागरिक समर्थन के आधार पर एक सटीक फॉर्मूले द्वारा तय किया जाता है।"
+                    msg = "प्राथमिकता स्कोर (0-100): आधारभूत गंभीरता (0-25), दुर्घटनाएं (0-20), चोटें (0-15), नागरिक समर्थन (0-15), अवधि (0-10), फोटो प्रमाण (0-10) और श्रेणी जोखिम (0-5) के गणितीय सूत्र से तय होता है।"
                 else:
+                    msg = docs[0]["content"] if docs else "Priority Score (0-100) is computed deterministically from 7 factors: baseline severity, accidents, injuries, community support, duration, photo evidence, and category risk."
+            else:
+                search_res = ToolRegistry.execute_tool("search_issues", {"query": ""}, user.id, user.role, user.area)
+                executed_tool_results.append(search_res)
+                issues = sorted(search_res.get("issues", []), key=lambda x: x.get("priority_score", 0), reverse=True)
+
+                if issues:
+                    top_i = issues[0]
+                    p_res = ToolRegistry.execute_tool("get_issue_priority", {"issue_id": top_i["id"]}, user.id, user.role, user.area)
+                    executed_tool_results.append(p_res)
+                    factors = p_res.get("factors", {})
+
+                    if "kannada" in language.lower():
+                        msg = (
+                            f"ಆದ್ಯತೆಯ ಲೆಕ್ಕಾಚಾರ — {top_i['title']} ({top_i['area']}):\n"
+                            f"• ಪ್ರಸ್ತುತ ಮಟ್ಟ: {top_i['priority_level'].upper()} ({top_i['priority_score']}/100)\n"
+                            f"• ನಾಗರಿಕರ ಬೆಂಬಲ: {factors.get('support_count', 0)} ಬೆಂಬಲಿಗರು\n"
+                            f"• ಅಪಘಾತಗಳು: {factors.get('accidents_count', 0)} | ಗಾಯಗಳು: {factors.get('injuries_count', 0)}\n\n"
+                            f"ಈ ಅಂಕವನ್ನು ಸುರಕ್ಷತಾ ಅಪಾಯ ಮತ್ತು ಸಮುದಾಯದ ಬೆಂಬಲದ ಗಣಿತೀಯ ಸೂತ್ರದಿಂದ ನಿರ್ಧರಿಸಲಾಗಿದೆ."
+                        )
+                    elif "hindi" in language.lower():
+                        msg = (
+                            f"प्राथमिकता विश्लेषण — {top_i['title']} ({top_i['area']}):\n"
+                            f"• स्तर: {top_i['priority_level'].upper()} ({top_i['priority_score']}/100)\n"
+                            f"• नागरिक समर्थन: {factors.get('support_count', 0)} समर्थक\n"
+                            f"• दुर्घटनाएं: {factors.get('accidents_count', 0)} | चोटें: {factors.get('injuries_count', 0)}\n\n"
+                            f"यह स्कोर वास्तविक सुरक्षा जोखिम और नागरिक समर्थन के गणितीय सूत्र पर आधारित है।"
+                        )
+                    else:
+                        msg = (
+                            f"Priority Factors for '{top_i['title']}' ({top_i['area']}):\n"
+                            f"• Priority Level: {top_i['priority_level'].upper()} (Score: {top_i['priority_score']}/100)\n"
+                            f"• Community Support: {factors.get('support_count', 0)} verified supporters across {factors.get('complaints_count', 1)} report(s)\n"
+                            f"• Reported Accidents: {factors.get('accidents_count', 0)} | Injuries: {factors.get('injuries_count', 0)}\n\n"
+                            f"CivicConnect AI computes priority deterministically from safety hazards and community corroboration."
+                        )
+                else:
+                    rag_res = ToolRegistry.execute_tool("get_help_information", {"query": "how priority score calculated"}, user.id, user.role, user.area)
+                    executed_tool_results.append(rag_res)
                     msg = "Priority Score (0-100): Computed deterministically using baseline severity, accident reports, injuries, community support volume, duration, and photo evidence."
 
         # -------------------------------------------------------------
         # Intent G: Similarity & Problem Reporting ("Pothole near ABC School")
         # -------------------------------------------------------------
-        elif any(kw in q for kw in ("pothole", "leak", "garbage", "drain", "light", "ಗುಂಡಿ", "ನೀರು", "ಕಸ", "ಗಡ್ಡೆ", "कचरा", "सड़क")):
+        elif any(kw in q for kw in ("pothole", "leak", "garbage", "drain", "light", "sewage", "wire", "ಗುಂಡಿ", "ನೀರು", "ಕಸ", "ಗಡ್ಡೆ", "कचरा", "सड़क")):
             sim_res = ToolRegistry.execute_tool("find_similar_issues", {"complaint_text": message, "area": user_area}, user.id, user.role, user.area)
             executed_tool_results.append(sim_res)
             matches = sim_res.get("matched_issues", [])
@@ -483,8 +547,7 @@ class ChatbotService:
                     msg = (
                         f"ನಾವು {top_m['area']} ನಲ್ಲಿ ಇದೇ ರೀತಿಯ ಸಮಸ್ಯೆಯನ್ನು ಪತ್ತೆಹಚ್ಚಿದ್ದೇವೆ:\n\n"
                         f"📌 '{top_m['title']}'\n"
-                        f"• ಸ್ಥಿತಿ: {top_m['status']}\n"
-                        f"• ಆದ್ಯತೆ: {top_m['priority_level'].upper()}\n"
+                        f"• ಸ್ಥಿತಿ: {top_m['status']} | ಆದ್ಯತೆ: {top_m['priority_level'].upper()}\n"
                         f"• ಬೆಂಬಲಿಗರು: {top_m['support_count']} ಜನರು\n\n"
                         f"ನಕಲಿ ಟಿಕೆಟ್ ಸೃಷ್ಟಿಸದೆ ಪಾಲಿಕೆಯ ಗಮನ ಸೆಳೆಯಲು ನೀವು ಈ ಸಮಸ್ಯೆಗೆ ಬೆಂಬಲ ನೀಡಬಹುದು."
                     )
@@ -492,17 +555,15 @@ class ChatbotService:
                     msg = (
                         f"हमें {top_m['area']} में मिलती-जुलती समस्या मिली है:\n\n"
                         f"📌 '{top_m['title']}'\n"
-                        f"• स्थिति: {top_m['status']}\n"
-                        f"• प्राथमिकता: {top_m['priority_level'].upper()}\n"
+                        f"• स्थिति: {top_m['status']} | प्राथमिकता: {top_m['priority_level'].upper()}\n"
                         f"• समर्थक: {top_m['support_count']} नागरिक\n\n"
-                        f"डुप्लिकेट टिकट बनाए बिना नगर निगम का ध्यान आकर्षित करने के लिए आप इसका समर्थन कर सकते हैं।"
+                        f"डुप्लिकेट टिकट बनाए बिना आप इस समस्या का समर्थन कर सकते हैं।"
                     )
                 else:
                     msg = (
                         f"We found a closely related existing civic problem in {top_m['area']}:\n\n"
                         f"📌 '{top_m['title']}'\n"
-                        f"• Current Status: {top_m['status']}\n"
-                        f"• Priority Level: {top_m['priority_level'].upper()}\n"
+                        f"• Current Status: {top_m['status']} | Priority: {top_m['priority_level'].upper()}\n"
                         f"• Community Supporters: {top_m['support_count']} residents\n\n"
                         f"Would you like to support this existing issue or report a separate problem?"
                     )
@@ -515,18 +576,30 @@ class ChatbotService:
                     msg = f"I couldn't find a matching existing problem in {user_area}. Would you like to create a new report?"
 
         # -------------------------------------------------------------
-        # Default Civic Guide
+        # Intent H: RAG Knowledge Base Retrieval for Policies, How-To, Charters & FAQs
         # -------------------------------------------------------------
         else:
             rag_res = ToolRegistry.execute_tool("get_help_information", {"query": message}, user.id, user.role, user.area)
-            executed_tool_results.append(rag_res)
+            docs = rag_res.get("knowledge_documents", []) if rag_res else []
+            if not docs:
+                docs = rag_service.retrieve_relevant_knowledge(message, top_k=1, threshold=0.12)
 
-            if "kannada" in language.lower():
-                msg = f"ನಮಸ್ಕಾರ {user.full_name or 'ನಾಗರಿಕರೇ'}! ನಾನು ಮೈಸೂರು ಮಹಾನಗರ ಪಾಲಿಕೆ (MCC) ಸಿವಿಕ್‌ಕನೆಕ್ಟ್ AI ಮಾರ್ಗದರ್ಶಿ. {user_area} ದ ಲೈವ್ ಸಮಸ್ಯೆಗಳು, ದೂರು ಸಲ್ಲಿಕೆ, ಆದ್ಯತಾ ಲೆಕ್ಕಾಚಾರ ಅಥವಾ ಕಾಮಗಾರಿ ಪ್ರಗತಿ ಬಗ್ಗೆ ನೀವು ಯಾವುದೇ ಪ್ರಶ್ನೆ ಕೇಳಬಹುದು."
-            elif "hindi" in language.lower():
-                msg = f"नमस्ते {user.full_name or 'नागरिक'}! मैं मैसूर नगर निगम (MCC) सिविककनेक्ट AI गाइड हूँ। {user_area} की समस्याओं, रिपोर्ट दर्ज करने, प्राथमिकता गणना या कार्य प्रगति के बारे में पूछें।"
+            if docs:
+                executed_tool_results.append(rag_res)
+                top_doc = docs[0]
+                msg = f"**{top_doc['title']}**\n\n{top_doc['content']}"
             else:
-                msg = f"Hello {user.full_name or 'Resident'}! I am your real-time CivicConnect AI Assistant for Mysuru Municipal Corporation. Ask me about live issues in {user_area}, reporting problems, tracking repairs, or municipal triage."
+                if "kannada" in language.lower():
+                    msg = f"ನಮಸ್ಕಾರ {user.full_name or 'ನಾಗರಿಕರೇ'}! {user_area} ದ ಲೈವ್ ಸಮಸ್ಯೆಗಳು, ದೂರು ಸಲ್ಲಿಕೆ ('Report a Problem'), ಆದ್ಯತಾ ಲೆಕ್ಕಾಚಾರ ಅಥವಾ ಕಾಮಗಾರಿ ಪ್ರಗತಿ ಬಗ್ಗೆ ನೀವು ನಿರ್ದಿಷ್ಟ ಪ್ರಶ್ನೆ ಕೇಳಬಹುದು."
+                elif "hindi" in language.lower():
+                    msg = f"नमस्ते {user.full_name or 'नागरिक'}! आप {user_area} की लाइव समस्याओं, शिकायत दर्ज करने ('Report a Problem'), प्राथमिकता स्कोर या कार्य प्रगति के बारे में पूछ सकते हैं।"
+                else:
+                    msg = (
+                        f"I can help with Mysuru Municipal Corporation (MCC) services in {user_area}:\n"
+                        f"• Ask about live issues in a ward (e.g. 'Issues in Gokulam')\n"
+                        f"• Check your submitted complaints or priority scores\n"
+                        f"• Ask how to report a problem, support an issue, or check MCC timelines"
+                    )
 
         result = ResponseValidator.sanitize_and_build_actions(
             raw_message=msg,
