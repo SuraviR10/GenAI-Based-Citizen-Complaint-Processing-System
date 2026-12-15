@@ -422,35 +422,87 @@ class ApiClient {
     } catch {
       const q = data.query.toLowerCase();
       const area = data.area || 'Gokulam';
-      let answer = `I can help you check live issues in ${area}, view your complaint status, explain priority scores, or report a civic problem in Mysuru.`;
-      let actions = ['Report a Problem', 'Explore Issues', 'My Reports'];
+      const detectedLang = /[\u0C80-\u0CFF]/.test(data.query)
+        ? 'Kannada'
+        : /[\u0900-\u097F]/.test(data.query)
+        ? 'Hindi'
+        : (data.language || 'English');
+      const isKn = detectedLang.toLowerCase().includes('kannada');
+      const isHi = detectedLang.toLowerCase().includes('hindi');
+
+      let answer = isKn
+        ? `ನಮಸ್ಕಾರ! ${area} ದ ಲೈವ್ ಸಮಸ್ಯೆಗಳು, ನಿಮ್ಮ ದೂರುಗಳ ಸ್ಥಿತಿ, ಆದ್ಯತಾ ಅಂಕ ಅಥವಾ ಹೊಸ ಸಮಸ್ಯೆ ವರದಿ ಬಗ್ಗೆ ನಾನು ಸಹಾಯ ಮಾಡಬಲ್ಲೆ.`
+        : isHi
+        ? `नमस्ते! मैं ${area} की लाइव समस्याओं, आपकी शिकायतों की स्थिति, प्राथमिकता स्कोर या नई समस्या रिपोर्ट करने में आपकी मदद कर सकता हूँ।`
+        : `I can help you check live issues in ${area}, view your complaint status, explain priority scores, or report a civic problem in Mysuru.`;
+      let actions = isKn
+        ? ['ಸಮಸ್ಯೆ ವರದಿ ಮಾಡಿ', 'ವಾರ್ಡ್ ಸಮಸ್ಯೆಗಳು', 'ನನ್ನ ದೂರುಗಳು']
+        : isHi
+        ? ['समस्या रिपोर्ट करें', 'वार्ड समस्याएं', 'मेरी शिकायतें']
+        : ['Report a Problem', 'Explore Issues', 'My Reports'];
       let links = ['/citizen/report', '/citizen/issues', '/citizen/complaints'];
 
-      if (q.includes('priority') || q.includes('score') || q.includes('critical')) {
-        answer = `Priority Score (0–100) is calculated deterministically using 7 objective factors: baseline severity (0–25), accidents (0–20), injuries (0–15), community support (0–15), unresolved duration (0–10), photo evidence (0–10), and category risk (0–5).`;
-      } else if (q.includes('support') || q.includes('upvote')) {
-        answer = `Clicking 'Support' on an existing neighborhood issue increases its community urgency score without creating duplicate tickets.`;
-      } else if (q.includes('report') || q.includes('submit')) {
-        answer = `To report a problem: open 'Report a Problem', describe the issue in English, Kannada, or Hindi, select your Mysuru locality, attach optional photos, and submit.`;
-      } else if (q.includes('water') || q.includes('sewage') || q.includes('drain') || q.includes('leak')) {
-        answer = `Water & Sewage issues (leaking pipes, blocked drains, overflowing manholes) are routed to MCC Water & Sewage division. Ask below or browse Explore Issues to see live reports.`;
-      } else if (q.includes('pothole') || q.includes('road')) {
-        answer = `Roads & Footpaths issues (potholes, craters, footpath damage) are handled by MCC Road Maintenance. Check live ward issues or submit a photo report.`;
-      } else if (q.includes('garbage') || q.includes('waste') || q.includes('trash')) {
-        answer = `Garbage and sanitation complaints are routed to the MCC Health & Sanitation department. You can track live updates under Explore Issues.`;
-      } else if (q.includes('light') || q.includes('streetlight') || q.includes('dark')) {
-        answer = `Broken streetlights can be reported under 'Street Lighting'. Dangling live wires or dark hazards receive elevated safety priority.`;
-      } else if (q.includes('status') || q.includes('track') || q.includes('complaint')) {
-        answer = `You can view real-time status (Reported → Inspection → In Progress → Completed), worker notes, and official MCC notices on My Reports and issue tracking pages.`;
-      } else if (q.includes('area') || q.includes('problem') || q.includes('issue')) {
-        answer = `Checking active civic issues in ${area} and across Mysuru:`;
+      if (q.includes('priority') || q.includes('score') || q.includes('critical') || q.includes('ಆದ್ಯತೆ') || q.includes('ಪ್ರಾಮುಖ್ಯತೆ') || q.includes('प्राथमिकता')) {
+        answer = isKn
+          ? `ಆದ್ಯತಾ ಅಂಕ (Priority Score 0-100): ಸಾರ್ವಜನಿಕ ಸುರಕ್ಷತೆ (0-25), ಅಪಘಾತಗಳು (0-20), ಗಾಯಗಳು (0-15), ನಾಗರಿಕರ ಬೆಂಬಲ (0-15), ಬಾಕಿ ಅವಧಿ (0-10), ಫೋಟೋ ಪುರಾವೆ (0-10) ಮತ್ತು ವರ್ಗದ ಅಪಾಯ (0-5) ಆಧಾರದ ಮೇಲೆ ಗಣಿತೀಯವಾಗಿ ಲೆಕ್ಕಹಾಕಲಾಗುತ್ತದೆ.`
+          : isHi
+          ? `प्राथमिकता स्कोर (0-100): सुरक्षा गंभीरता (0-25), दुर्घटनाएं (0-20), चोटें (0-15), नागरिक समर्थन (0-15), अवधि (0-10), फोटो प्रमाण (0-10) और श्रेणी जोखिम (0-5) के गणितीय सूत्र से तय होता है।`
+          : `Priority Score (0–100) is calculated deterministically using 7 objective factors: baseline severity (0–25), accidents (0–20), injuries (0–15), community support (0–15), unresolved duration (0–10), photo evidence (0–10), and category risk (0–5).`;
+      } else if (q.includes('support') || q.includes('upvote') || q.includes('ಬೆಂಬಲ') || q.includes('समर्थन')) {
+        answer = isKn
+          ? `ನಿಮ್ಮ ಬಡಾವಣೆಯಲ್ಲಿರುವ ಅಸ್ತಿತ್ವದಲ್ಲಿರುವ ಸಮಸ್ಯೆಗೆ 'Support' ಕ್ಲಿಕ್ ಮಾಡಿದರೆ ನಕಲಿ ಟಿಕೆಟ್ ಇಲ್ಲದೆ ತುರ್ತು ಆದ್ಯತೆ ಹೆಚ್ಚುತ್ತದೆ.`
+          : isHi
+          ? `पहले से दर्ज समस्या पर 'Support' क्लिक करने से डुप्लिकेट टिकट बनाए बिना उसकी प्राथमिकता बढ़ती है।`
+          : `Clicking 'Support' on an existing neighborhood issue increases its community urgency score without creating duplicate tickets.`;
+      } else if (q.includes('report') || q.includes('submit') || q.includes('ವರದಿ') || q.includes('रिपोर्ट')) {
+        answer = isKn
+          ? `ಸಮಸ್ಯೆ ವರದಿ ಮಾಡಲು 'Report a Problem' ತೆರೆಯಿರಿ, ಕನ್ನಡ/ಇಂಗ್ಲಿಷ್/ಹಿಂದಿಯಲ್ಲಿ ವಿವರಿಸಿ, ಪ್ರದೇಶ ಮತ್ತು ಫೋಟೋ ಸೇರಿಸಿ ಸಲ್ಲಿಸಿ.`
+          : isHi
+          ? `समस्या दर्ज करने के लिए 'Report a Problem' खोलें, अपना क्षेत्र चुनें, हिंदी/अंग्रेजी/कन्नड़ में विवरण लिखें और सबमिट करें।`
+          : `To report a problem: open 'Report a Problem', describe the issue in English, Kannada, or Hindi, select your Mysuru locality, attach optional photos, and submit.`;
+      } else if (q.includes('water') || q.includes('sewage') || q.includes('drain') || q.includes('leak') || q.includes('ನೀರು') || q.includes('ಚರಂಡಿ') || q.includes('पानी') || q.includes('नाली') || q.includes('सीवेज')) {
+        answer = isKn
+          ? `ನೀರು ಮತ್ತು ಒಳಚರಂಡಿ ಸಮಸ್ಯೆಗಳನ್ನು MCC ನೀರು ಮತ್ತು ಒಳಚರಂಡಿ ವಿಭಾಗಕ್ಕೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.`
+          : isHi
+          ? `पानी और सीवरेज की समस्याएं MCC जल एवं सीवरेज विभाग को भेजी जाती हैं।`
+          : `Water & Sewage issues (leaking pipes, blocked drains, overflowing manholes) are routed to MCC Water & Sewage division. Ask below or browse Explore Issues to see live reports.`;
+      } else if (q.includes('pothole') || q.includes('road') || q.includes('ರಸ್ತೆ') || q.includes('ಗುಂಡಿ') || q.includes('सड़क') || q.includes('गड्ढ')) {
+        answer = isKn
+          ? `ರಸ್ತೆ ಗುಂಡಿ ಮತ್ತು ಪಾದಚಾರಿ ಮಾರ್ಗದ ಸಮಸ್ಯೆಗಳನ್ನು MCC ರಸ್ತೆ ನಿರ್ವಹಣಾ ವಿಭಾಗ ನಿರ್ವಹಿಸುತ್ತದೆ.`
+          : isHi
+          ? `सड़क और गड्ढों की समस्याएं MCC सड़क रखरखाव विभाग द्वारा संभाली जाती हैं।`
+          : `Roads & Footpaths issues (potholes, craters, footpath damage) are handled by MCC Road Maintenance. Check live ward issues or submit a photo report.`;
+      } else if (q.includes('garbage') || q.includes('waste') || q.includes('trash') || q.includes('ಕಸ') || q.includes('ತ್ಯಾಜ್ಯ') || q.includes('कचरा') || q.includes('कूड़ा')) {
+        answer = isKn
+          ? `ಕಸ ಮತ್ತು ನೈರ್ಮಲ್ಯ ದೂರುಗಳನ್ನು MCC ಆರೋಗ್ಯ ಮತ್ತು ನೈರ್ಮಲ್ಯ ವಿಭಾಗಕ್ಕೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.`
+          : isHi
+          ? `कचरा और स्वच्छता शिकायतें MCC स्वास्थ्य एवं स्वच्छता विभाग को भेजी जाती हैं।`
+          : `Garbage and sanitation complaints are routed to the MCC Health & Sanitation department. You can track live updates under Explore Issues.`;
+      } else if (q.includes('light') || q.includes('streetlight') || q.includes('dark') || q.includes('ದೀಪ') || q.includes('ವಿದ್ಯುತ್') || q.includes('लाइट') || q.includes('बिजली')) {
+        answer = isKn
+          ? `ಬೀದಿದೀಪ ಮತ್ತು ವಿದ್ಯುತ್ ಅಪಾಯದ ದೂರುಗಳನ್ನು 'Street Lighting' ವಿಭಾಗದಡಿ ದಾಖಲಿಸಬಹುದು.`
+          : isHi
+          ? `स्ट्रीटलाइट और बिजली के खतरों की रिपोर्ट 'Street Lighting' श्रेणी में दर्ज की जा सकती है।`
+          : `Broken streetlights can be reported under 'Street Lighting'. Dangling live wires or dark hazards receive elevated safety priority.`;
+      } else if (q.includes('status') || q.includes('track') || q.includes('complaint') || q.includes('ಸ್ಥಿತಿ') || q.includes('ದೂರು') || q.includes('स्थिति') || q.includes('शिकायत')) {
+        answer = isKn
+          ? `'My Reports' ಪುಟದಲ್ಲಿ ನಿಮ್ಮ ದೂರುಗಳ ಲೈವ್ ಸ್ಥಿತಿ (Reported → Inspection → In Progress → Completed) ನೋಡಬಹುದು.`
+          : isHi
+          ? `'My Reports' पेज पर आप अपनी शिकायतों की लाइव स्थिति (Reported → Inspection → In Progress → Completed) देख सकते हैं।`
+          : `You can view real-time status (Reported → Inspection → In Progress → Completed), worker notes, and official MCC notices on My Reports and issue tracking pages.`;
+      } else if (q.includes('area') || q.includes('problem') || q.includes('issue') || q.includes('ಪ್ರದೇಶ') || q.includes('ಸಮಸ್ಯೆ') || q.includes('क्षेत्र') || q.includes('समस्या')) {
+        answer = isKn
+          ? `${area} ಮತ್ತು ಮೈಸೂರಿನ ಸಕ್ರಿಯ ನಾಗರಿಕ ಸಮಸ್ಯೆಗಳು:`
+          : isHi
+          ? `${area} और मैसूर की सक्रिय नागरिक समस्याएं:`
+          : `Checking active civic issues in ${area} and across Mysuru:`;
       }
 
       if (data.role === 'worker') {
-        actions = ['My Task Queue', 'Explore Issues'];
+        actions = isKn ? ['ನನ್ನ ಕೆಲಸಗಳು', 'ಸಮಸ್ಯೆಗಳು'] : isHi ? ['मेरे कार्य', 'समस्याएं'] : ['My Task Queue', 'Explore Issues'];
         links = ['/worker', '/citizen/issues'];
       } else if (data.role === 'corporation') {
-        actions = ['Priority Triage', 'Field Crews'];
+        actions = isKn ? ['ಆದ್ಯತಾ ಟ್ರಯೇಜ್', 'ಸಿಬ್ಬಂದಿ'] : isHi ? ['प्राथमिकता कतार', 'कार्यकर्ता'] : ['Priority Triage', 'Field Crews'];
         links = ['/corporation', '/corporation/workers'];
       }
 
@@ -459,7 +511,7 @@ class ApiClient {
         suggested_actions: actions,
         helpful_links: links,
         is_fallback: true,
-        language: data.language || 'English'
+        language: detectedLang
       };
     }
   }

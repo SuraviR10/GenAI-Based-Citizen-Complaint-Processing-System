@@ -298,3 +298,32 @@ def test_our_area_and_broad_questions():
     assert "•" in r_direct["message"]
 
 
+def test_auto_language_detection_kannada_and_hindi():
+    """Verifies Kannada and Hindi queries auto-detect language and respond in Kannada/Hindi even if UI language is English."""
+    import re
+    citizen = AuthUser(id="c1000000-0000-0000-0000-000000000001", role="citizen", full_name="Suresh", area="Gokulam")
+
+    kn_queries = [
+        "ನಮ್ಮ ಪ್ರದೇಶದ ಸಮಸ್ಯೆಗಳೇನು?",
+        "ನೀರಿನ ಸಮಸ್ಯೆಗಳು ಇದೆಯೇ?",
+        "ಆದ್ಯತಾ ಅಂಕ ಹೇಗೆ ಲೆಕ್ಕಹಾಕಲಾಗುತ್ತದೆ?",
+        "ಹೊಸ ಸಮಸ್ಯೆ ವರದಿ ಮಾಡುವುದು ಹೇಗೆ?"
+    ]
+    for q in kn_queries:
+        res = chatbot_service._chat_with_direct_tool_execution(q, citizen, f"conv_kn_{hash(q)}", "English", None)
+        assert res["language"] == "Kannada"
+        assert re.search(r"[\u0c80-\u0cff]", res["message"]), f"Expected Kannada script for: {q}"
+
+    hi_queries = [
+        "हमारे क्षेत्र में क्या समस्याएं हैं?",
+        "क्या कोई पानी या सड़क की समस्या है?",
+        "प्राथमिकता स्कोर कैसे तय होता है?",
+        "नई समस्या कैसे रिपोर्ट करें?"
+    ]
+    for q in hi_queries:
+        res = chatbot_service._chat_with_direct_tool_execution(q, citizen, f"conv_hi_{hash(q)}", "English", None)
+        assert res["language"] == "Hindi"
+        assert re.search(r"[\u0900-\u097f]", res["message"]), f"Expected Hindi script for: {q}"
+
+
+

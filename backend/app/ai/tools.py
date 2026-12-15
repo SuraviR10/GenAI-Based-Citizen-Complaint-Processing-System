@@ -156,12 +156,64 @@ def _serialize_issue_summary(i: Any) -> Dict[str, Any]:
     }
 
 
+_MULTILINGUAL_TOPIC_ALIASES: Dict[str, List[str]] = {
+    "ನೀರು": ["water", "pipe", "leak", "sewage"],
+    "ನೀರಿನ": ["water", "pipe", "leak", "sewage"],
+    "ಜಲ": ["water"],
+    "ಒಳಚರಂಡಿ": ["sewage", "drain", "manhole"],
+    "ಚರಂಡಿ": ["drain", "sewage", "manhole"],
+    "ರಸ್ತೆ": ["road", "pothole", "footpath"],
+    "ರಸ್ತೆಯ": ["road", "pothole", "footpath"],
+    "ಗುಂಡಿ": ["pothole", "crater", "road"],
+    "ಕಸ": ["garbage", "waste", "sanitation", "trash"],
+    "ತ್ಯಾಜ್ಯ": ["waste", "garbage"],
+    "ದೀಪ": ["light", "streetlight", "lamp"],
+    "ಬೀದಿದೀಪ": ["streetlight", "light"],
+    "ವಿದ್ಯುತ್": ["electricity", "power", "cable", "wire"],
+    "ಅಪಾಯ": ["hazard", "danger", "safety", "cable"],
+    "ಮರ": ["tree", "branch"],
+    "ಗೋಕುಲಂ": ["gokulam"],
+    "ಕುವೆಂಪುನಗರ": ["kuvempunagar"],
+    "ವಿಜಯನಗರ": ["vijayanagar"],
+    "ಹೆಬ್ಬಾಳ್": ["hebbal"],
+    "सरस्वतीपुरम": ["saraswathipuram"],
+    "गोकुलम": ["gokulam"],
+    "कुवेम्पुनगर": ["kuvempunagar"],
+    "विजयनगर": ["vijayanagar"],
+    "हेब्बाल": ["hebbal"],
+    "पानी": ["water", "pipe", "leak"],
+    "जल": ["water", "drain"],
+    "सीवेज": ["sewage", "drain", "manhole"],
+    "नाली": ["drain", "sewage"],
+    "सड़क": ["road", "pothole", "footpath"],
+    "गड्ढे": ["pothole", "crater", "road"],
+    "गड्ढा": ["pothole", "crater", "road"],
+    "कचरा": ["garbage", "waste", "sanitation"],
+    "कूड़ा": ["garbage", "waste"],
+    "बिजली": ["electricity", "power", "cable", "wire"],
+    "लाइट": ["light", "streetlight"],
+    "स्ट्रीटलाइट": ["streetlight", "light"],
+    "पेड़": ["tree"]
+}
+
+
+def _expand_multilingual_tokens(query: str) -> List[str]:
+    q_raw = (query or "").lower().strip()
+    tokens: List[str] = []
+    for k, mapped in _MULTILINGUAL_TOPIC_ALIASES.items():
+        if k in q_raw:
+            tokens.extend(mapped)
+    for tok in q_raw.replace(",", " ").replace("?", " ").split():
+        if len(tok) >= 3 and tok not in _SEARCH_STOPWORDS and tok.isascii():
+            tokens.append(tok)
+    return list(dict.fromkeys(tokens))
+
+
 def search_issues(query: str = "", area: Optional[str] = None, category: Optional[str] = None) -> Dict[str, Any]:
     """Searches live civic issues across Mysuru by keywords, locality, and category."""
     try:
         all_issues = supabase_service.list_civic_issues(status="all", limit=50)
-        q_raw = (query or "").lower().strip()
-        q_tokens = [tok for tok in q_raw.replace(",", " ").replace("?", " ").split() if len(tok) >= 3 and tok not in _SEARCH_STOPWORDS]
+        q_tokens = _expand_multilingual_tokens(query)
         area_clean = None if not area or area.strip().lower() in ("all", "mysuru", "mysore", "mysuru city-wide", "our area", "my area", "here", "local") else area.strip().lower()
 
         scored: List[tuple] = []

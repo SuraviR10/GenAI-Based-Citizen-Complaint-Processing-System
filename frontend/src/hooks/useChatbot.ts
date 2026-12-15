@@ -9,6 +9,15 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { chatbotService, ChatMessage, ChatAction } from '../services/chatbotService';
 
+function detectMessageLanguage(
+  text: string,
+  fallback: 'English' | 'Kannada' | 'Hindi'
+): 'English' | 'Kannada' | 'Hindi' {
+  if (/[\u0C80-\u0CFF]/.test(text)) return 'Kannada';
+  if (/[\u0900-\u097F]/.test(text)) return 'Hindi';
+  return fallback;
+}
+
 export function useChatbot() {
   const { user, profile } = useAuth();
   const { language: appLanguage } = useLanguage();
@@ -64,6 +73,11 @@ export function useChatbot() {
     const text = (textToSend || inputValue).trim();
     if (!text || loading) return;
 
+    const effectiveLanguage = detectMessageLanguage(text, activeLanguage);
+    if (effectiveLanguage !== activeLanguage) {
+      setActiveLanguage(effectiveLanguage);
+    }
+
     const userMsg: ChatMessage = {
       id: `msg_user_${Date.now()}`,
       sender: 'user',
@@ -79,7 +93,7 @@ export function useChatbot() {
       const response = await chatbotService.sendMessage({
         message: text,
         conversation_id: conversationId,
-        language: activeLanguage,
+        language: effectiveLanguage,
         context: `Active route: ${location.pathname}`,
         role: resolvedRole,
         area: resolvedArea,
@@ -101,9 +115,9 @@ export function useChatbot() {
       const errorMsg: ChatMessage = {
         id: `msg_err_${Date.now()}`,
         sender: 'assistant',
-        text: activeLanguage === 'Kannada'
+        text: effectiveLanguage === 'Kannada'
           ? 'ಕ್ಷಮಿಸಿ, ಲೈವ್ ಮಾಹಿತಿ ಪಡೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೊಮ್ಮೆ ಪ್ರಯತ್ನಿಸಿ.'
-          : (activeLanguage === 'Hindi'
+          : (effectiveLanguage === 'Hindi'
             ? 'क्षमा करें, लाइव जानकारी प्राप्त करने में असमर्थ। कृपया पुनः प्रयास करें।'
             : "I'm unable to access the latest CivicConnect live information right now. Please try again."),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
