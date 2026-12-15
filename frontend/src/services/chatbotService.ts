@@ -66,49 +66,104 @@ export class ChatbotApiService {
         })
       });
     } catch {
-      // Fallback to live Supabase + assistant endpoint when /api/chat is unreachable
+      // Fallback to live Supabase + client router when /api/chat is unreachable
       const lang = data.language || 'English';
-      const role = data.role || 'citizen';
+      const role = (data.role || 'citizen').toLowerCase();
       const area = data.area || 'Gokulam';
+      const q = data.message.toLowerCase().trim();
       const convId = data.conversation_id || `conv_fallback_${Date.now()}`;
 
       try {
-        const [assistRes, areaIssues] = await Promise.all([
-          api.askCivicAssistant({
+        const defaultActions: ChatAction[] = role === 'worker'
+          ? [{ type: 'navigate', label: '📋 View Task Queue', url: '/worker' }]
+          : role === 'corporation'
+          ? [{ type: 'navigate', label: '🏛️ Priority Triage', url: '/corporation' }, { type: 'navigate', label: '👷 Field Crews', url: '/corporation/workers' }]
+          : [{ type: 'navigate', label: '📝 Report a Problem', url: '/citizen/report' }, { type: 'navigate', label: '📋 Explore Issues', url: '/citizen/issues' }];
+
+        // 1. Worker personal tasks fallback
+        if (role === 'worker' && data.user_id && /(task|work|assigned|priority|ಕಾರ್ಯ|ಕೆಲಸ|काम|कार्य)/i.test(q)) {
+          const tasks = await api.listWorkerTasks(data.user_id).catch(() => []);
+          const msg = tasks.length > 0
+            ? `Your Assigned MCC Tasks (${tasks.length} total):\n\n` + tasks.slice(0, 5).map(t => `• ${t.title} (${t.area}) — Status: ${t.status}, Priority: ${t.priority_level.toUpperCase()}`).join('\n')
+            : 'You currently have no pending tasks in your worker queue.';
+          return { message: msg, language: lang, sources: [{ type: 'database', label: 'Live Worker Queue', status: 'success' }], actions: defaultActions, conversation_id: convId };
+        }
+
+        // 2. Citizen personal complaints fallback
+        if (data.user_id && /(my complaint|my report|i reported|i filed|ನನ್ನ ದೂರು|मेरी शिकायत)/i.test(q)) {
+          const mine = await api.listMyComplaints(data.user_id).catch(() => []);
+          const msg = mine.length > 0
+            ? `Your Submitted Complaints (${mine.length}):\n\n` + mine.slice(0, 5).map(c => `• ${c.original_text.slice(0, 75)} (${c.area}) — Status: ${c.status}`).join('\n')
+            : 'No complaints found on your account yet. Use Report a Problem to file one.';
+          return { message: msg, language: lang, sources: [{ type: 'database', label: 'Your Complaint History', status: 'success' }], actions: defaultActions, conversation_id: convId };
+        }
+
+        // 3. Knowledge / Formula / Guidelines questions
+        if (/(priority|score|how.*calculat|formula|how.*report|how.*submit|support|upvote|ಆದ್ಯತೆ|ಪ್ರಾಮುಖ್ಯತೆ|ಹೇಗೆ|प्राथमिकता|कैसे)/i.test(q) && !/(area|problems in|issues in|our area|my area|gokulam|kuvempunagar|vijayanagar)/i.test(q)) {
+          const assistRes = await api.askCivicAssistant({
             query: data.message,
             context: data.context,
             language: lang,
             role,
             area,
             user_id: data.user_id
-          }),
-          api.listIssues({ area, status: 'all', limit: 6 }).catch(() => [])
-        ]);
-
-        let issues = areaIssues;
-        let issueScopeLabel = area;
-        if (issues.length === 0) {
-          issues = await api.listIssues({ status: 'all', limit: 6 }).catch(() => []);
-          issueScopeLabel = 'Mysuru';
+          });
+          return {
+            message: assistRes.answer,
+            language: assistRes.language || lang,
+            sources: [{ type: 'rag_knowledge_base', label: 'MCC Civic Guidelines', status: 'success' }],
+            actions: defaultActions,
+            conversation_id: convId
+          };
         }
 
-        let message = assistRes.answer;
-        if (issues.length > 0 && /area|issue|near|problem|issued|report|open|active|local|ward|happen|what|show|list|ಪ್ರದೇಶ|ಸಮಸ್ಯೆ|समस्या|क्षेत्र/i.test(data.message)) {
-          const topList = issues.slice(0, 4).map(i => `• ${i.title} (${i.area}) — ${i.priority_level.toUpperCase()}, ${i.status}`).join('\n');
-          message = `${message}\n\nLive issues in ${issueScopeLabel}:\n${topList}`;
+        // 4. Direct live Supabase query for area issues, topic searches, and status questions
+        const allIssues = await api.listIssues({ status: 'all', limit: 30 }).catch(() => []);
+        const knownWards = ['Gokulam', 'Kuvempunagar', 'Vijayanagar', 'Hebbal', 'Jayalakshmipuram', 'Saraswathipuram', 'Nazarbad', 'JP Nagar', 'Vontikoppal', 'Dattagalli', 'Yadavagiri', 'Bannimantap', 'Siddhartha Layout', 'Chamundipuram'];
+        const namedWard = knownWards.find(w => q.includes(w.toLowerCase()));
+        const isAreaQuery = Boolean(namedWard) || /(our area|my area|this area|near me|nearby|local|ward|issues in|problems in|ಪ್ರದೇಶ|ಬಡಾವಣೆ|क्षेत्र)/i.test(q);
+        const targetArea = namedWard || area;
+
+        if (isAreaQuery) {
+          const areaMatches = allIssues.filter(i => i.area?.toLowerCase().includes(targetArea.toLowerCase()) || targetArea.toLowerCase().includes((i.area || '').toLowerCase()));
+          const listToShow = areaMatches.length > 0 ? areaMatches : allIssues;
+          const header = areaMatches.length > 0
+            ? `Live Civic Issues in ${targetArea}, Mysuru (${areaMatches.length} reported):`
+            : `No open issues matched ${targetArea} directly. Active issues across Mysuru (${allIssues.length}):`;
+          const msg = listToShow.length > 0
+            ? `${header}\n\n` + listToShow.slice(0, 6).map(i => `• ${i.title} (${i.area}) — Priority: ${i.priority_level.toUpperCase()}, Status: ${i.status}`).join('\n')
+            : `No civic issues are currently recorded in ${targetArea}.`;
+          return { message: msg, language: lang, sources: [{ type: 'database', label: `Live ${areaMatches.length > 0 ? targetArea : 'Mysuru'} Records`, status: 'success' }], actions: defaultActions, conversation_id: convId };
         }
 
-        const actions: ChatAction[] = (assistRes.helpful_links || []).slice(0, 2).map((url, idx) => ({
-          type: 'navigate',
-          label: assistRes.suggested_actions?.[idx] || 'Open Page',
-          url: url.startsWith('/') ? url : `/${url}`
-        }));
+        const topicKeywords = q.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !['what', 'are', 'the', 'any', 'problems', 'issues', 'reported', 'issued', 'open', 'active', 'show', 'list', 'there', 'status', 'how', 'many', 'about', 'tell'].includes(w));
+        const topicMatches = topicKeywords.length > 0
+          ? allIssues.filter(i => {
+              const hay = `${i.title} ${i.description} ${i.category} ${i.area} ${i.status}`.toLowerCase();
+              return topicKeywords.some(tok => hay.includes(tok));
+            })
+          : allIssues;
+
+        if (topicMatches.length > 0 && /(problem|issue|water|road|pothole|garbage|light|drain|sewage|status|active|open|list|show|what|which|how many|any)/i.test(q)) {
+          const msg = `Live Civic Issues in Mysuru (${topicMatches.length} matching):\n\n` +
+            topicMatches.slice(0, 6).map(i => `• ${i.title} (${i.area}) — Priority: ${i.priority_level.toUpperCase()}, Status: ${i.status}`).join('\n');
+          return { message: msg, language: lang, sources: [{ type: 'database', label: 'Live Mysuru Civic Database', status: 'success' }], actions: defaultActions, conversation_id: convId };
+        }
+
+        const assistRes = await api.askCivicAssistant({
+          query: data.message,
+          context: data.context,
+          language: lang,
+          role,
+          area,
+          user_id: data.user_id
+        });
 
         return {
-          message,
+          message: assistRes.answer,
           language: assistRes.language || lang,
           sources: [{ type: 'database', label: `Live ${area} Civic Records`, status: 'success' }],
-          actions,
+          actions: defaultActions,
           conversation_id: convId
         };
       } catch {

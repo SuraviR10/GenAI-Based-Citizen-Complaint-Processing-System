@@ -134,7 +134,10 @@ _SEARCH_STOPWORDS = {
     "problem", "problems", "issue", "issues", "complaint", "complaints",
     "issued", "reported", "open", "active", "current", "all", "any",
     "list", "show", "find", "tell", "me", "about", "area", "ward", "locality",
-    "mysuru", "mysore", "civic", "happening", "there", "please", "for", "of"
+    "mysuru", "mysore", "civic", "happening", "there", "please", "for", "of",
+    "status", "details", "summary", "overview", "update", "updates", "info",
+    "information", "explain", "how", "many", "much", "do", "does", "can", "will",
+    "give", "get", "check", "exist", "exists", "available", "right", "now"
 }
 
 

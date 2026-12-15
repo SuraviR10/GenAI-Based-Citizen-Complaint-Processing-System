@@ -421,20 +421,43 @@ class ApiClient {
       });
     } catch {
       const q = data.query.toLowerCase();
-      let answer = `I'm your CivicConnect AI Assistant. You can report civic problems (potholes, garbage, water leaks, streetlights), track existing complaints, or support issues reported by your neighbors in Mysuru.`;
-      if (q.includes('pothole') || q.includes('road')) {
-        answer = `To report damaged roads or potholes in Mysuru, navigate to 'Report Issue', select your ward and nearest landmark, and attach a photo. The priority engine will classify the issue and alert the Road Maintenance division.`;
+      const area = data.area || 'Gokulam';
+      let answer = `I can help you check live issues in ${area}, view your complaint status, explain priority scores, or report a civic problem in Mysuru.`;
+      let actions = ['Report a Problem', 'Explore Issues', 'My Reports'];
+      let links = ['/citizen/report', '/citizen/issues', '/citizen/complaints'];
+
+      if (q.includes('priority') || q.includes('score') || q.includes('critical')) {
+        answer = `Priority Score (0–100) is calculated deterministically using 7 objective factors: baseline severity (0–25), accidents (0–20), injuries (0–15), community support (0–15), unresolved duration (0–10), photo evidence (0–10), and category risk (0–5).`;
+      } else if (q.includes('support') || q.includes('upvote')) {
+        answer = `Clicking 'Support' on an existing neighborhood issue increases its community urgency score without creating duplicate tickets.`;
+      } else if (q.includes('report') || q.includes('submit')) {
+        answer = `To report a problem: open 'Report a Problem', describe the issue in English, Kannada, or Hindi, select your Mysuru locality, attach optional photos, and submit.`;
+      } else if (q.includes('water') || q.includes('sewage') || q.includes('drain') || q.includes('leak')) {
+        answer = `Water & Sewage issues (leaking pipes, blocked drains, overflowing manholes) are routed to MCC Water & Sewage division. Ask below or browse Explore Issues to see live reports.`;
+      } else if (q.includes('pothole') || q.includes('road')) {
+        answer = `Roads & Footpaths issues (potholes, craters, footpath damage) are handled by MCC Road Maintenance. Check live ward issues or submit a photo report.`;
       } else if (q.includes('garbage') || q.includes('waste') || q.includes('trash')) {
-        answer = `Garbage and sanitation complaints are routed to the MCC Health & Sanitation department. You can track real-time collection updates under Public Issues.`;
+        answer = `Garbage and sanitation complaints are routed to the MCC Health & Sanitation department. You can track live updates under Explore Issues.`;
       } else if (q.includes('light') || q.includes('streetlight') || q.includes('dark')) {
-        answer = `Broken streetlights can be reported under 'Street Lighting'. Urgent safety hazards such as dangling live wires or unlit pedestrian crossings are assigned Critical priority.`;
-      } else if (q.includes('status') || q.includes('track')) {
-        answer = `You can view all live updates and worker inspection notes on the Public Issues page or in your Citizen Dashboard.`;
+        answer = `Broken streetlights can be reported under 'Street Lighting'. Dangling live wires or dark hazards receive elevated safety priority.`;
+      } else if (q.includes('status') || q.includes('track') || q.includes('complaint')) {
+        answer = `You can view real-time status (Reported → Inspection → In Progress → Completed), worker notes, and official MCC notices on My Reports and issue tracking pages.`;
+      } else if (q.includes('area') || q.includes('problem') || q.includes('issue')) {
+        answer = `Checking active civic issues in ${area} and across Mysuru:`;
       }
+
+      if (data.role === 'worker') {
+        actions = ['My Task Queue', 'Explore Issues'];
+        links = ['/worker', '/citizen/issues'];
+      } else if (data.role === 'corporation') {
+        actions = ['Priority Triage', 'Field Crews'];
+        links = ['/corporation', '/corporation/workers'];
+      }
+
       return {
         answer,
-        suggested_actions: ['Report an Issue', 'View Nearby Issues', 'Track My Complaints'],
-        helpful_links: ['/report', '/issues', '/dashboard'],
+        suggested_actions: actions,
+        helpful_links: links,
         is_fallback: true,
         language: data.language || 'English'
       };

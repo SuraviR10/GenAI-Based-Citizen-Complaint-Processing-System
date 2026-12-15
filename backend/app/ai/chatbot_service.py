@@ -50,13 +50,14 @@ class ChatbotService:
     def __init__(self):
         self.memory = ConversationMemory()
         self._groq_client = None
+        self._rate_limit_until: float = 0.0
 
     @property
     def groq_client(self):
         if not self._groq_client and settings.is_groq_configured:
             try:
                 from groq import Groq
-                self._groq_client = Groq(api_key=settings.GROQ_API_KEY)
+                self._groq_client = Groq(api_key=settings.GROQ_API_KEY, max_retries=0, timeout=15.0)
             except Exception as e:
                 logger.warning(f"Could not initialize Groq client: {e}")
         return self._groq_client
@@ -88,8 +89,9 @@ class ChatbotService:
         # 2. Add user message to history
         self.memory.add_message(conv_id, "user", message)
 
-        # 3. Check if Groq LLM with Tool Calling is available
-        if settings.is_groq_configured and self.groq_client:
+        # 3. Check if Groq LLM with Tool Calling is available (skip brief cooldown after 429)
+        now_ts = datetime.now(timezone.utc).timestamp()
+        if settings.is_groq_configured and self.groq_client and now_ts >= self._rate_limit_until:
             try:
                 return self._chat_with_groq_tool_calling(
                     message=message,
@@ -99,6 +101,8 @@ class ChatbotService:
                     context=context
                 )
             except Exception as e:
+                if "429" in str(e) or "rate_limit" in str(e).lower():
+                    self._rate_limit_until = datetime.now(timezone.utc).timestamp() + 60.0
                 logger.error(f"Error in Groq tool calling execution: {e}. Falling back to grounded heuristic engine.")
 
         # 4. Fallback: Direct Tool Execution & Grounded Generation
@@ -576,7 +580,7 @@ class ChatbotService:
                     msg = "Priority Score (0-100): Computed deterministically using baseline severity, accident reports, injuries, community support volume, duration, and photo evidence."
 
         # -------------------------------------------------------------
-        # Intent G: Topic / Category Search vs Duplicate Check
+        # Intent G: Topic / Category Search vs Incident Duplicate Check
         # -------------------------------------------------------------
         elif any(kw in q for kw in (
             "pothole", "road", "leak", "water", "garbage", "trash", "waste",
@@ -584,8 +588,11 @@ class ChatbotService:
             "tree", "hazard", "completed", "resolved", "in progress", "pending",
             "ಗುಂಡಿ", "ನೀರು", "ಕಸ", "ರಸ್ತೆ", "गड्ढे", "कचरा", "सड़क", "पानी"
         )):
-            is_inquiry_question = any(w in q for w in ("any ", "what ", "which ", "show ", "list ", "how many", "are there", "find ", "search "))
-            if is_inquiry_question:
+            is_reporting_incident = (
+                any(p in q for p in ("there is", "i saw", "i noticed", "spotted", "opposite ", "behind ", "next to ", "report this", "new report"))
+                and not any(w in q for w in ("what", "which", "any", "are there", "how many", "show", "list", "status", "issues", "problems"))
+            )
+            if not is_reporting_incident:
                 search_res = ToolRegistry.execute_tool("search_issues", {"query": message}, user.id, user.role, user.area)
                 executed_tool_results.append(search_res)
                 found = search_res.get("issues", [])
@@ -639,24 +646,45 @@ class ChatbotService:
                         msg = f"I couldn't find a matching existing problem in {user_area}. Would you like to create a new report?"
 
         # -------------------------------------------------------------
-        # Intent H: General Q&A via RAG Knowledge Base + Live Database Context
+        # Intent H: Greetings, Status Overview & RAG Knowledge Base Q&A
         # -------------------------------------------------------------
+        elif any(re.search(rf"\b{g}\b", q) for g in ("hi", "hello", "hey", "namaste", "namaskara")) or any(p in q for p in ("who are you", "what can you do", "help me")):
+            if "kannada" in language.lower():
+                msg = f"ನಮಸ್ಕಾರ {user.full_name or 'ನಾಗರಿಕರೇ'}! ನಾನು ಮೈಸೂರು ಮಹಾನಗರ ಪಾಲಿಕೆ (MCC) ಸಿವಿಕ್‌ಕನೆಕ್ಟ್ AI ಸಹಾಯಕ. {user_area} ದ ಲೈವ್ ಸಮಸ್ಯೆಗಳು, ನಿಮ್ಮ ದೂರುಗಳ ಸ್ಥಿತಿ, ಅಥವಾ ಹೊಸ ದೂರು ದಾಖಲಿಸುವ ಬಗ್ಗೆ ಕೇಳಿ."
+            elif "hindi" in language.lower():
+                msg = f"नमस्ते {user.full_name or 'नागरिक'}! मैं मैसूर नगर निगम (MCC) सिविककनेक्ट AI सहायक हूँ। {user_area} की लाइव समस्याओं, आपकी शिकायतों की स्थिति या नई रिपोर्ट दर्ज करने के बारे में पूछें।"
+            else:
+                msg = (
+                    f"Hello {user.full_name or 'Resident'}! I can help you with live Mysuru City Corporation (MCC) updates:\n"
+                    f"• Ask 'What are the problems in our area?' for active issues in {user_area}\n"
+                    f"• Ask about specific topics (water, roads, streetlights, garbage)\n"
+                    f"• Check your submitted complaints, tracking status, or priority rules"
+                )
+
         else:
             rag_res = ToolRegistry.execute_tool("get_help_information", {"query": message}, user.id, user.role, user.area)
             docs = rag_res.get("knowledge_documents", []) if rag_res else []
-            if not docs:
-                docs = rag_service.retrieve_relevant_knowledge(message, top_k=2, threshold=0.08)
+            if not docs and any(w in q for w in ("how", "rule", "policy", "charter", "sla", "timeline", "report", "support", "upvote", "triage", "guide", "explain")):
+                docs = rag_service.retrieve_relevant_knowledge(message, top_k=2, threshold=0.14)
 
-            search_res = ToolRegistry.execute_tool("search_issues", {"query": message, "area": None}, user.id, user.role, user.area)
-            matched_issues = search_res.get("issues", []) if search_res else []
-
-            if matched_issues and any(w in q for w in ("what", "which", "how many", "status", "list", "show", "issue", "problem", "happen", "update")):
-                executed_tool_results.append(search_res)
-                lines = "\n".join([f"• {i['title']} ({i['area']}) — {i['priority_level'].upper()}, Status: {i['status']}" for i in matched_issues[:4]])
-                msg = f"Here are relevant live issues in Mysuru ({len(matched_issues)} matches):\n\n{lines}"
-                if docs:
+            is_live_data_q = any(w in q for w in ("what", "which", "how many", "status", "list", "show", "issue", "problem", "complaint", "happen", "update", "recent", "latest"))
+            if is_live_data_q:
+                search_res = ToolRegistry.execute_tool("search_issues", {"query": message, "area": None}, user.id, user.role, user.area)
+                matched_issues = search_res.get("issues", []) if search_res else []
+                if matched_issues:
+                    executed_tool_results.append(search_res)
+                    lines = "\n".join([f"• {i['title']} ({i['area']}) — {i['priority_level'].upper()}, Status: {i['status']}" for i in matched_issues[:5]])
+                    if "kannada" in language.lower():
+                        msg = f"ಮೈಸೂರಿನ ಪ್ರಸ್ತುತ ಲೈವ್ ಸಮಸ್ಯೆಗಳು ({len(matched_issues)}):\n\n{lines}"
+                    elif "hindi" in language.lower():
+                        msg = f"मैसूर की वर्तमान लाइव समस्याएं ({len(matched_issues)}):\n\n{lines}"
+                    else:
+                        msg = f"Current Live Civic Issues in Mysuru ({len(matched_issues)} found):\n\n{lines}"
+                elif docs:
                     executed_tool_results.append(rag_res)
-                    msg += f"\n\n**{docs[0]['title']}**\n{docs[0]['content']}"
+                    msg = f"**{docs[0]['title']}**\n\n{docs[0]['content']}"
+                else:
+                    msg = f"No matching civic issues were found for '{message.strip()}'. Try asking about {user_area} issues, road potholes, water leaks, or how to report a problem."
             elif docs:
                 executed_tool_results.append(rag_res)
                 top_doc = docs[0]
@@ -669,7 +697,7 @@ class ChatbotService:
                     preview = "\n".join([f"• {i['title']} ({i.get('area', user_area)}) — {i['status']}" for i in area_list[:3]])
                     msg = (
                         f"Here is the latest overview for {user_area}, Mysuru:\n\n{preview}\n\n"
-                        f"You can also ask me to explain priority scoring, check your submitted complaints, or guide you through reporting a new problem."
+                        f"You can also ask me about a specific topic (water, roads, garbage), your complaints, or priority scoring."
                     )
                 elif "kannada" in language.lower():
                     msg = f"ನಮಸ್ಕಾರ {user.full_name or 'ನಾಗರಿಕರೇ'}! {user_area} ದ ಲೈವ್ ಸಮಸ್ಯೆಗಳು, ದೂರು ಸಲ್ಲಿಕೆ ('Report a Problem'), ಆದ್ಯತಾ ಲೆಕ್ಕಾಚಾರ ಅಥವಾ ಕಾಮಗಾರಿ ಪ್ರಗತಿ ಬಗ್ಗೆ ನೀವು ನಿರ್ದಿಷ್ಟ ಪ್ರಶ್ನೆ ಕೇಳಬಹುದು."
