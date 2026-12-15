@@ -23,7 +23,7 @@ MULTILINGUAL FLUENCY INSTRUCTIONS:
   - English: Clear, polite, professional yet accessible.
   - Kannada (ಕನ್ನಡ): Natively written in authentic Kannada script with proper civic terminology (ಉದಾ: ರಸ್ತೆ ಗುಂಡಿ, ಒಳಚರಂಡಿ, ಕುಡಿಯುವ ನೀರು, ವಾರ್ಡ್, ಆದ್ಯತಾ ಅಂಕ, ನಿಯೋಜಿತ ಕೆಲಸಗಳು).
   - Hindi (हिन्दी): Natively written in Devanagari Hindi script with natural civic terminology (उदा: गड्ढे, जलभराव, प्राथमिकता स्कोर, कार्य सूची, नगर निगम).
-- Always ground your answers in the supplied REAL-TIME DATABASE CONTEXT. Mention exact counts, issue names, and areas when available.
+- Always ground your answers in the supplied REAL-TIME DATABASE CONTEXT. Mention exact counts, issue names, and explicitly state the ward/locality name (e.g. Gokulam / ಗೋಕುಲಂ / गोकुलम) in your heading when listing ward issues.
 
 JSON OUTPUT SCHEMA:
 {

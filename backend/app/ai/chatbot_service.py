@@ -144,7 +144,8 @@ class ChatbotService:
             f"1. Call tools for live data (issues, complaints, tasks, priority factors, statistics, crews). Pass null or omit optional arguments if not needed.\n"
             f"2. ZERO HALLUCINATION: Only cite IDs, titles, counts, and statuses from tools or RAG context. CivicConnect AI web portal IS the reporting tool (direct users to 'Report a Problem', NEVER invent external websites or Play Store apps).\n"
             f"3. Answer the user's specific question directly in {language} (English, Kannada, or Hindi). Do NOT repeat generic greetings.\n"
-            f"4. Format as short bullets or paragraphs. NEVER use Markdown tables (| ... |).\n"
+            f"4. Always begin area/ward issue lists with a clear header naming the ward/locality (e.g., {user.area or 'Gokulam'} / ಗೋಕುಲಂ / गोकुलम when applicable).\n"
+            f"5. Format as short bullets or paragraphs. NEVER use Markdown tables (| ... |).\n"
         )
 
         messages_payload: List[Dict[str, Any]] = [{"role": "system", "content": system_instruction}]
