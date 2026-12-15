@@ -45,20 +45,20 @@ async def get_current_user(
                 meta = sb_user.user_metadata or {}
 
                 # Fetch profile from profiles table to get authoritative role
-                profile_role = meta.get("role", "citizen")
-                full_name = meta.get("full_name", user_email)
-                dept = meta.get("department")
-                area = meta.get("area")
+                profile_role = meta.get("role", x_user_role or "citizen")
+                full_name = meta.get("full_name", x_user_name or user_email)
+                dept = meta.get("department") or x_user_department
+                area = meta.get("area") or x_user_area
                 pref_lang = meta.get("preferred_language", "English")
 
                 try:
                     prof_data = supabase.table("profiles").select("*").eq("id", user_id).single().execute()
                     if prof_data.data:
-                        profile_role = prof_data.data.get("role", profile_role)
-                        full_name = prof_data.data.get("full_name", full_name)
-                        dept = prof_data.data.get("department", dept)
-                        area = prof_data.data.get("area", area)
-                        pref_lang = prof_data.data.get("preferred_language", pref_lang)
+                        profile_role = prof_data.data.get("role") or profile_role
+                        full_name = prof_data.data.get("full_name") or full_name
+                        dept = prof_data.data.get("department") or dept
+                        area = prof_data.data.get("area") or area
+                        pref_lang = prof_data.data.get("preferred_language") or pref_lang
                 except Exception as e:
                     logger.debug(f"Could not load full profile from DB table: {e}")
 
@@ -68,7 +68,7 @@ async def get_current_user(
                     role=profile_role,
                     full_name=full_name,
                     department=dept,
-                    area=area,
+                    area=area or x_user_area or "Gokulam",
                     preferred_language=pref_lang
                 )
         except Exception as e:

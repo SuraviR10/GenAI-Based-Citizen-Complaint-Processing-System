@@ -241,6 +241,24 @@ CORPORATION_TOOL_SCHEMAS = [
 # 2. ROLE-BASED TOOL PERMISSION REGISTRY
 # ====================================================================
 
+_RELATIVE_AREA_ALIASES = {
+    "", "our area", "my area", "this area", "local", "local area",
+    "here", "nearby", "current area", "your area", "neighborhood",
+    "locality", "ward", "same area", "around me", "near me"
+}
+_CITYWIDE_AREA_ALIASES = {"all", "mysuru", "mysore", "city", "city-wide", "citywide", "everywhere"}
+
+
+def _resolve_area_argument(area: Optional[str], user_area: Optional[str], allow_citywide: bool = False) -> Optional[str]:
+    cleaned = (area or "").strip()
+    low = cleaned.lower()
+    if low in _CITYWIDE_AREA_ALIASES:
+        return None if allow_citywide else (user_area or "Mysuru")
+    if low in _RELATIVE_AREA_ALIASES:
+        return user_area or "Gokulam"
+    return cleaned
+
+
 class ToolRegistry:
     @classmethod
     def get_tools_for_role(cls, role: str) -> List[Dict[str, Any]]:
@@ -290,13 +308,14 @@ class ToolRegistry:
 
         elif tool_name == "search_issues":
             query = arguments.get("query") or ""
-            area = arguments.get("area")
+            raw_area = arguments.get("area")
+            area = _resolve_area_argument(raw_area, user_area, allow_citywide=True) if raw_area else None
             category = arguments.get("category")
             return tools.search_issues(query=query, area=area, category=category)
 
         elif tool_name == "find_similar_issues":
             complaint_text = arguments.get("complaint_text", "")
-            area = arguments.get("area") or user_area
+            area = _resolve_area_argument(arguments.get("area"), user_area, allow_citywide=True) or user_area
             landmark = arguments.get("landmark")
             return tools.find_similar_issues(complaint_text=complaint_text, area=area, landmark=landmark)
 
@@ -307,7 +326,7 @@ class ToolRegistry:
             return tools.get_issue_tracking(issue_id=issue_id)
 
         elif tool_name == "get_area_issues":
-            area = arguments.get("area") or user_area or "Gokulam"
+            area = _resolve_area_argument(arguments.get("area"), user_area, allow_citywide=False) or user_area or "Gokulam"
             return tools.get_area_issues(area=area)
 
         elif tool_name == "get_issue_priority":

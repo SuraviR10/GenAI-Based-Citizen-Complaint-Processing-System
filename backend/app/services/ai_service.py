@@ -885,8 +885,12 @@ class AIService:
             from app.services.supabase_service import supabase_service
             all_issues = supabase_service.list_civic_issues(status="all", limit=50)
             
-            user_area = (area or "Gokulam").lower()
-            area_issues = [i for i in all_issues if i.area and i.area.lower() == user_area]
+            user_area = (area or "Gokulam").strip().lower()
+            area_issues = [
+                i for i in all_issues
+                if i.area and (user_area in i.area.lower() or i.area.lower() in user_area)
+            ]
+            titles_source = area_issues if area_issues else all_issues
             
             critical_count = sum(
                 1 for i in all_issues
@@ -922,7 +926,7 @@ class AIService:
                 "total_issues": len(all_issues),
                 "area_issues_count": len(area_issues),
                 "critical_count": critical_count,
-                "area_issue_titles": [{"title": i.title, "status": i.status.value if hasattr(i.status, "value") else str(i.status), "score": i.priority_score} for i in area_issues[:4]],
+                "area_issue_titles": [{"title": i.title, "status": i.status.value if hasattr(i.status, "value") else str(i.status), "score": i.priority_score} for i in titles_source[:4]],
                 "worker_tasks": worker_tasks_summary,
                 "triage_count": triage_count,
                 "active_area": area or "Gokulam"

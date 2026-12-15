@@ -1004,7 +1004,7 @@ class SupabaseService:
                 if category and category != "all":
                     query = query.eq("category", category)
                 if area and area != "all":
-                    query = query.eq("area", area)
+                    query = query.ilike("area", f"%{area.strip()}%")
                 if priority and priority != "all":
                     query = query.eq("priority_level", priority)
                 if status and status != "all":
@@ -1098,7 +1098,8 @@ class SupabaseService:
         if category and category != "all":
             filtered = [i for i in filtered if i.get("category") == category]
         if area and area != "all":
-            filtered = [i for i in filtered if i.get("area") == area]
+            area_low = area.strip().lower()
+            filtered = [i for i in filtered if area_low in (i.get("area") or "").lower()]
         if priority and priority != "all":
             filtered = [i for i in filtered if i.get("priority_level") == priority]
         if status and status != "all":

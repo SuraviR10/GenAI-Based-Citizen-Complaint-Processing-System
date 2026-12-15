@@ -26,8 +26,15 @@ class ResponseValidator:
     def is_non_civic_query(cls, text: str) -> bool:
         """Detects if a user question is completely unrelated to municipal or civic affairs."""
         t_clean = text.lower().strip()
+        civic_terms = (
+            "road", "water", "garbage", "pothole", "light", "drainage", "sewage",
+            "mysore", "mysuru", "mcc", "complaint", "issue", "problem", "area",
+            "ward", "report", "repair", "worker", "status", "corporation"
+        )
+        if any(re.search(rf"\b{civic}\b", t_clean) for civic in civic_terms):
+            return False
         for kw in cls.NON_CIVIC_KEYWORDS:
-            if kw in t_clean and not any(civic in t_clean for civic in ("road", "water", "garbage", "pothole", "light", "drainage", "mysore", "mcc", "complaint", "issue")):
+            if re.search(rf"\b{re.escape(kw)}\b", t_clean):
                 return True
         return False
 

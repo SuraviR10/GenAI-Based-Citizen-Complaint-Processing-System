@@ -50,8 +50,14 @@ export interface ChatResponse {
 export class ChatbotApiService {
   async sendMessage(data: ChatRequest): Promise<ChatResponse> {
     try {
+      const extraHeaders: Record<string, string> = {};
+      if (data.area) extraHeaders['X-User-Area'] = data.area;
+      if (data.role) extraHeaders['X-User-Role'] = data.role;
+      if (data.user_id) extraHeaders['X-User-Id'] = data.user_id;
+
       return await api.request<ChatResponse>('/api/chat', {
         method: 'POST',
+        headers: extraHeaders,
         body: JSON.stringify({
           message: data.message,
           conversation_id: data.conversation_id,
@@ -67,7 +73,7 @@ export class ChatbotApiService {
       const convId = data.conversation_id || `conv_fallback_${Date.now()}`;
 
       try {
-        const [assistRes, issues] = await Promise.all([
+        const [assistRes, areaIssues] = await Promise.all([
           api.askCivicAssistant({
             query: data.message,
             context: data.context,
@@ -76,13 +82,20 @@ export class ChatbotApiService {
             area,
             user_id: data.user_id
           }),
-          api.listIssues({ area, status: 'all', limit: 5 }).catch(() => [])
+          api.listIssues({ area, status: 'all', limit: 6 }).catch(() => [])
         ]);
 
+        let issues = areaIssues;
+        let issueScopeLabel = area;
+        if (issues.length === 0) {
+          issues = await api.listIssues({ status: 'all', limit: 6 }).catch(() => []);
+          issueScopeLabel = 'Mysuru';
+        }
+
         let message = assistRes.answer;
-        if (issues.length > 0 && /area|issue|near|problem|gokulam|ward|ಪ್ರದೇಶ|ಸಮಸ್ಯೆ|समस्या|क्षेत्र/i.test(data.message)) {
-          const topList = issues.slice(0, 3).map(i => `• ${i.title} (${i.priority_level.toUpperCase()}, ${i.status})`).join('\n');
-          message = `${message}\n\nLive issues in ${area}:\n${topList}`;
+        if (issues.length > 0 && /area|issue|near|problem|issued|report|open|active|local|ward|happen|what|show|list|ಪ್ರದೇಶ|ಸಮಸ್ಯೆ|समस्या|क्षेत्र/i.test(data.message)) {
+          const topList = issues.slice(0, 4).map(i => `• ${i.title} (${i.area}) — ${i.priority_level.toUpperCase()}, ${i.status}`).join('\n');
+          message = `${message}\n\nLive issues in ${issueScopeLabel}:\n${topList}`;
         }
 
         const actions: ChatAction[] = (assistRes.helpful_links || []).slice(0, 2).map((url, idx) => ({

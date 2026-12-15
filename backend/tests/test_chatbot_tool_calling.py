@@ -254,3 +254,47 @@ def test_chatbot_distinct_answers_and_rag_grounding():
     assert "0" in r_prio["message"] and "100" in r_prio["message"]
     assert "Play Store" not in r_report["message"]
 
+
+def test_our_area_and_broad_questions():
+    """Verifies natural questions like 'what are the problems that are issued in our area' and topic searches work."""
+    citizen = AuthUser(id="c1000000-0000-0000-0000-000000000001", role="citizen", full_name="Suresh", area="Gokulam")
+
+    # Tool-level normalization for relative placeholders like 'our area' and filler queries
+    area_res = ToolRegistry.execute_tool("get_area_issues", {"area": "our area"}, citizen.id, citizen.role, citizen.area)
+    assert area_res["status"] == "success"
+    assert area_res["area"] == "Gokulam"
+    assert len(area_res["issues"]) >= 1
+
+    search_res = ToolRegistry.execute_tool("search_issues", {"query": "problems issued", "area": "our area"}, citizen.id, citizen.role, citizen.area)
+    assert search_res["status"] == "success"
+    assert len(search_res["issues"]) >= 1
+
+    # End-to-end natural user phrasing
+    r_our_area = chatbot_service.chat(
+        "what are the problems that are issued in our area",
+        user=citizen,
+        conversation_id="conv_our_area_1"
+    )
+    assert len(r_our_area["message"]) > 25
+    assert "Gokulam" in r_our_area["message"] or "Contour" in r_our_area["message"] or "Bakery" in r_our_area["message"]
+
+    r_topic = chatbot_service.chat(
+        "are there any road or pothole problems?",
+        user=citizen,
+        conversation_id="conv_topic_1"
+    )
+    assert len(r_topic["message"]) > 20
+    assert r_topic["message"] != r_our_area["message"]
+
+    # Direct fallback engine check (simulates Groq unavailable)
+    r_direct = chatbot_service._chat_with_direct_tool_execution(
+        message="what are the problems that are issued in our area",
+        user=citizen,
+        conversation_id="conv_direct_area_1",
+        language="English",
+        context=None
+    )
+    assert "Gokulam" in r_direct["message"]
+    assert "•" in r_direct["message"]
+
+

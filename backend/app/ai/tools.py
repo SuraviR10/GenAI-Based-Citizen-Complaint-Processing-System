@@ -129,41 +129,73 @@ def get_issue(issue_id: str) -> Dict[str, Any]:
         return {"status": "error", "message": str(e)}
 
 
+_SEARCH_STOPWORDS = {
+    "what", "are", "the", "is", "in", "our", "my", "your", "this", "that", "here",
+    "problem", "problems", "issue", "issues", "complaint", "complaints",
+    "issued", "reported", "open", "active", "current", "all", "any",
+    "list", "show", "find", "tell", "me", "about", "area", "ward", "locality",
+    "mysuru", "mysore", "civic", "happening", "there", "please", "for", "of"
+}
+
+
+def _serialize_issue_summary(i: Any) -> Dict[str, Any]:
+    return {
+        "id": i.id,
+        "title": i.title,
+        "category": i.category,
+        "area": i.area,
+        "landmark": i.landmark,
+        "status": i.status.value if hasattr(i.status, "value") else str(i.status),
+        "priority_level": i.priority_level.value if hasattr(i.priority_level, "value") else str(i.priority_level),
+        "priority_score": i.priority_score,
+        "support_count": i.support_count,
+        "complaints_count": i.complaints_count
+    }
+
+
 def search_issues(query: str = "", area: Optional[str] = None, category: Optional[str] = None) -> Dict[str, Any]:
     """Searches live civic issues across Mysuru by keywords, locality, and category."""
     try:
         all_issues = supabase_service.list_civic_issues(status="all", limit=50)
-        filtered = []
-        q_lower = (query or "").lower().strip()
-        area_clean = None if not area or area.strip().lower() in ("all", "mysuru", "mysore", "mysuru city-wide") else area.strip()
+        q_raw = (query or "").lower().strip()
+        q_tokens = [tok for tok in q_raw.replace(",", " ").replace("?", " ").split() if len(tok) >= 3 and tok not in _SEARCH_STOPWORDS]
+        area_clean = None if not area or area.strip().lower() in ("all", "mysuru", "mysore", "mysuru city-wide", "our area", "my area", "here", "local") else area.strip().lower()
 
+        scored: List[tuple] = []
         for i in all_issues:
-            # Check text match
-            text_match = (q_lower in i.title.lower() or q_lower in (i.description or "").lower() or q_lower in (i.landmark or "").lower() or q_lower in i.category.lower())
-            
-            # Check area match
+            haystack = " ".join([
+                i.title or "",
+                i.description or "",
+                i.landmark or "",
+                i.category or "",
+                i.area or "",
+                i.status.value if hasattr(i.status, "value") else str(i.status)
+            ]).lower()
+
             area_match = True
             if area_clean:
-                area_match = bool(i.area and i.area.lower() == area_clean.lower())
+                i_area = (i.area or "").lower()
+                i_landmark = (i.landmark or "").lower()
+                area_match = (area_clean in i_area or i_area in area_clean or area_clean in i_landmark)
 
-            # Check category match
             cat_match = True
             if category and category.lower() != "all":
-                cat_match = bool(i.category and i.category.lower() == category.lower())
+                cat_low = category.lower()
+                i_cat = (i.category or "").lower()
+                cat_match = (cat_low in i_cat or i_cat in cat_low)
 
-            if (text_match or not q_lower) and area_match and cat_match:
-                filtered.append({
-                    "id": i.id,
-                    "title": i.title,
-                    "category": i.category,
-                    "area": i.area,
-                    "landmark": i.landmark,
-                    "status": i.status.value if hasattr(i.status, "value") else str(i.status),
-                    "priority_level": i.priority_level.value if hasattr(i.priority_level, "value") else str(i.priority_level),
-                    "priority_score": i.priority_score,
-                    "support_count": i.support_count,
-                    "complaints_count": i.complaints_count
-                })
+            if not (area_match and cat_match):
+                continue
+
+            if not q_tokens:
+                scored.append((1, i.priority_score or 0, _serialize_issue_summary(i)))
+            else:
+                hits = sum(1 for tok in q_tokens if tok in haystack)
+                if hits > 0:
+                    scored.append((hits, i.priority_score or 0, _serialize_issue_summary(i)))
+
+        scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        filtered = [item[2] for item in scored]
 
         return {
             "status": "success",
@@ -171,7 +203,7 @@ def search_issues(query: str = "", area: Optional[str] = None, category: Optiona
             "area_filter": area,
             "category_filter": category,
             "count": len(filtered),
-            "issues": filtered[:8],
+            "issues": filtered[:10],
             "source_type": "database",
             "source_label": f"Mysuru Civic Database ({len(filtered)} matches)"
         }
@@ -279,28 +311,41 @@ def get_issue_tracking(issue_id: str) -> Dict[str, Any]:
 def get_area_issues(area: str) -> Dict[str, Any]:
     """Retrieves live civic issues reported in a specific Mysuru locality (e.g. Gokulam, Kuvempunagar)."""
     try:
-        issues = supabase_service.list_civic_issues(area=area, status="all", limit=30)
-        results = []
-        for i in issues:
-            results.append({
-                "id": i.id,
-                "title": i.title,
-                "category": i.category,
-                "landmark": i.landmark,
-                "status": i.status.value if hasattr(i.status, "value") else str(i.status),
-                "priority_level": i.priority_level.value if hasattr(i.priority_level, "value") else str(i.priority_level),
-                "priority_score": i.priority_score,
-                "support_count": i.support_count,
-                "complaints_count": i.complaints_count
-            })
+        area_clean = (area or "").strip()
+        is_citywide = not area_clean or area_clean.lower() in ("all", "mysuru", "mysore", "city-wide", "city")
+        all_issues = supabase_service.list_civic_issues(status="all", limit=50)
+
+        if is_citywide:
+            results = [_serialize_issue_summary(i) for i in all_issues[:10]]
+            return {
+                "status": "success",
+                "area": "Mysuru",
+                "scope": "city_wide",
+                "count": len(results),
+                "issues": results,
+                "source_type": "database",
+                "source_label": "Live Reports across Mysuru"
+            }
+
+        area_low = area_clean.lower()
+        area_matches = [
+            i for i in all_issues
+            if area_low in (i.area or "").lower()
+            or (i.area or "").lower() in area_low
+            or area_low in (i.landmark or "").lower()
+        ]
+        results = [_serialize_issue_summary(i) for i in area_matches]
+        city_wide_fallback = [_serialize_issue_summary(i) for i in all_issues[:6]] if not results else []
 
         return {
             "status": "success",
-            "area": area,
+            "area": area_clean,
+            "scope": "area" if results else "city_wide_fallback",
             "count": len(results),
             "issues": results,
+            "city_wide_issues": city_wide_fallback,
             "source_type": "database",
-            "source_label": f"Live Reports in {area}, Mysuru"
+            "source_label": f"Live Reports in {area_clean}, Mysuru" if results else "Live Reports across Mysuru"
         }
     except Exception as e:
         logger.error(f"Error in get_area_issues: {e}")
