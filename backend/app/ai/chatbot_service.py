@@ -104,6 +104,87 @@ def _detect_response_language(message: str, fallback_language: str) -> str:
     return fallback_language or "English"
 
 
+def _localize_area(area: str, language: str) -> str:
+    if not area:
+        return area
+    lang_low = (language or "English").lower()
+    if "kannada" not in lang_low and "hindi" not in lang_low:
+        return area
+    area_map = {
+        "gokulam": ("ಗೋಕುಲಂ", "गोकुलम"),
+        "kuvempunagar": ("ಕುವೆಂಪುನಗರ", "कुवेम्पुनगर"),
+        "vijayanagar": ("ವಿಜಯನಗರ", "विजयनगर"),
+        "hebbal": ("ಹೆಬ್ಬಾಳ್", "हेब्बाल"),
+        "jayalakshmipuram": ("ಜಯಲಕ್ಷ್ಮೀಪುರಂ", "जयलक्ष्मीपुरम"),
+        "saraswathipuram": ("ಸರಸ್ವತಿಪುರಂ", "सरस्वतीपुरम"),
+        "nazarbad": ("ನಜರ್‌ಬಾದ್", "नजरबाद"),
+        "jp nagar": ("ಜೆಪಿ ನಗರ", "जेपी नगर"),
+        "vontikoppal": ("ಒಂಟಿಕೊಪ್ಪಲ್", "वोंटिकोप्पल"),
+        "dattagalli": ("ದಟ್ಟಗಳ್ಳಿ", "दत्तागल्ली"),
+        "yadavagiri": ("ಯಾದವಗಿರಿ", "यादवगिरी"),
+        "bannimantap": ("ಬನ್ನಿಮಂಟಪ", "बन्नीमंटप"),
+        "siddhartha layout": ("ಸಿದ್ಧಾರ್ಥ ಬಡಾವಣೆ", "सिद्धार्थ लेआउट"),
+        "chamundipuram": ("ಚಾಮುಂಡಿಪುರಂ", "चामुंडीपुरम"),
+        "mysuru": ("ಮೈಸೂರು", "मैसूर"),
+        "mysore": ("ಮೈಸೂರು", "मैसूर"),
+    }
+    pair = area_map.get(area.strip().lower())
+    if pair:
+        return pair[0] if "kannada" in lang_low else pair[1]
+    return area
+
+
+def _localize_status(status: str, language: str) -> str:
+    lang_low = (language or "English").lower()
+    if "kannada" not in lang_low and "hindi" not in lang_low:
+        return status
+    status_map = {
+        "reported": ("ವರದಿಯಾಗಿದೆ", "दर्ज"),
+        "reviewed": ("ಪರಿಶೀಲಿಸಲಾಗಿದೆ", "समीक्षित"),
+        "assigned": ("ನಿಯೋಜಿಸಲಾಗಿದೆ", "नियुक्त"),
+        "inspection": ("ಸ್ಥಳ ತಪಾಸಣೆ", "निरीक्षण"),
+        "in_progress": ("ಪ್ರಗತಿಯಲ್ಲಿದೆ", "प्रगति पर"),
+        "completed": ("ಪರಿಹರಿಸಲಾಗಿದೆ", "हल किया गया"),
+        "resolved": ("ಪರಿಹರಿಸಲಾಗಿದೆ", "हल किया गया"),
+    }
+    pair = status_map.get((status or "").strip().lower())
+    if pair:
+        return pair[0] if "kannada" in lang_low else pair[1]
+    return status
+
+
+def _localize_priority(priority: str, language: str) -> str:
+    lang_low = (language or "English").lower()
+    if "kannada" not in lang_low and "hindi" not in lang_low:
+        return (priority or "medium").upper()
+    prio_map = {
+        "critical": ("ಅತ್ಯಂತ ತುರ್ತು", "अत्यंत गंभीर"),
+        "high": ("ಹೆಚ್ಚಿನ ಆದ್ಯತೆ", "उच्च प्राथमिकता"),
+        "medium": ("ಮಧ್ಯಮ ಆದ್ಯತೆ", "मध्यम प्राथमिकता"),
+        "low": ("ಕಡಿಮೆ ಆದ್ಯತೆ", "कम प्राथमिकता"),
+    }
+    pair = prio_map.get((priority or "").strip().lower())
+    if pair:
+        return pair[0] if "kannada" in lang_low else pair[1]
+    return (priority or "").upper()
+
+
+def _format_issue_bullet(issue: Dict[str, Any], language: str, default_area: str = "Mysuru") -> str:
+    from app.services.ai_service import ai_service
+    lang_low = (language or "English").lower()
+    raw_title = issue.get("title", "Civic Issue")
+    title = ai_service._heuristic_translate(raw_title, language) if ("kannada" in lang_low or "hindi" in lang_low) else raw_title
+    area_str = _localize_area(issue.get("area") or default_area, language)
+    prio_str = _localize_priority(issue.get("priority_level", "medium"), language)
+    status_str = _localize_status(issue.get("status", "reported"), language)
+    sup = issue.get("support_count", 0)
+    if "kannada" in lang_low:
+        return f"• {title} ({area_str}) — {prio_str}, ಬೆಂಬಲಿಗರು: {sup}, ಸ್ಥಿತಿ: {status_str}"
+    if "hindi" in lang_low:
+        return f"• {title} ({area_str}) — {prio_str}, समर्थक: {sup}, स्थिति: {status_str}"
+    return f"• {title} ({area_str}) — Priority: {prio_str} ({issue.get('priority_score', 0)}/100), Supporters: {sup}, Status: {status_str}"
+
+
 def _localize_rag_doc(doc: Dict[str, Any], language: str) -> Dict[str, str]:
     lang_clean = (language or "English").lower()
     doc_id = doc.get("id", "")
@@ -597,27 +678,25 @@ class ChatbotService:
             fallback_issues = tool_res.get("city_wide_issues", [])
 
             if issues:
-                area_iss_en = "\n".join([f"• {i['title']} ({i.get('area', target_area)}) — Priority: {i['priority_level'].upper()} ({i['priority_score']}/100), Supporters: {i['support_count']}, Status: {i['status']}" for i in issues[:6]])
-                area_iss_kn = "\n".join([f"• {i['title']} — ಆದ್ಯತೆ: {i['priority_level'].upper()}, ಬೆಂಬಲಿಗರು: {i['support_count']}, ಸ್ಥಿತಿ: {i['status']}" for i in issues[:6]])
-                area_iss_hi = "\n".join([f"• {i['title']} — प्राथमिकता: {i['priority_level'].upper()}, समर्थक: {i['support_count']}, स्थिति: {i['status']}" for i in issues[:6]])
+                loc_target = _localize_area(target_area, language)
+                formatted_lines = "\n".join([_format_issue_bullet(i, language, target_area) for i in issues[:6]])
 
                 if "kannada" in language.lower():
-                    msg = f"{target_area} (ಮೈಸೂರು) ಲೈವ್ ವರದಿಗಳು ({len(issues)} ಸಮಸ್ಯೆಗಳು ದಾಖಲಾಗಿವೆ):\n\n{area_iss_kn}"
+                    msg = f"{loc_target} (ಮೈಸೂರು) ಲೈವ್ ವರದಿಗಳು ({len(issues)} ಸಮಸ್ಯೆಗಳು ದಾಖಲಾಗಿವೆ):\n\n{formatted_lines}"
                 elif "hindi" in language.lower():
-                    msg = f"{target_area} (मैसूर) लाइव रिपोर्ट ({len(issues)} समस्याएं दर्ज):\n\n{area_iss_hi}"
+                    msg = f"{loc_target} (मैसूर) लाइव रिपोर्ट ({len(issues)} समस्याएं दर्ज):\n\n{formatted_lines}"
                 else:
-                    msg = f"Live Civic Issues in {target_area}, Mysuru ({len(issues)} reported):\n\n{area_iss_en}"
+                    msg = f"Live Civic Issues in {loc_target}, Mysuru ({len(issues)} reported):\n\n{formatted_lines}"
             elif fallback_issues:
-                fb_en = "\n".join([f"• {i['title']} ({i.get('area', 'Mysuru')}) — Priority: {i['priority_level'].upper()}, Status: {i['status']}" for i in fallback_issues[:5]])
-                fb_kn = "\n".join([f"• {i['title']} ({i.get('area', 'Mysuru')}) — ಆದ್ಯತೆ: {i['priority_level'].upper()}, ಸ್ಥಿತಿ: {i['status']}" for i in fallback_issues[:5]])
-                fb_hi = "\n".join([f"• {i['title']} ({i.get('area', 'Mysuru')}) — प्राथमिकता: {i['priority_level'].upper()}, स्थिति: {i['status']}" for i in fallback_issues[:5]])
+                loc_target = _localize_area(target_area, language)
+                formatted_fb = "\n".join([_format_issue_bullet(i, language, "Mysuru") for i in fallback_issues[:5]])
 
                 if "kannada" in language.lower():
-                    msg = f"{target_area} ನಲ್ಲಿ ಪ್ರಸ್ತುತ ನೇರ ಸಮಸ್ಯೆಗಳಿಲ್ಲ. ಮೈಸೂರಿನ ಇತರೆ ಸಕ್ರಿಯ ಸಮಸ್ಯೆಗಳು:\n\n{fb_kn}"
+                    msg = f"{loc_target} ನಲ್ಲಿ ಪ್ರಸ್ತುತ ನೇರ ಸಮಸ್ಯೆಗಳಿಲ್ಲ. ಮೈಸೂರಿನ ಇತರೆ ಸಕ್ರಿಯ ಸಮಸ್ಯೆಗಳು:\n\n{formatted_fb}"
                 elif "hindi" in language.lower():
-                    msg = f"{target_area} में कोई सीधा मामला नहीं मिला। मैसूर की अन्य सक्रिय समस्याएं:\n\n{fb_hi}"
+                    msg = f"{loc_target} में कोई सीधा मामला नहीं मिला। मैसूर की अन्य सक्रिय समस्याएं:\n\n{formatted_fb}"
                 else:
-                    msg = f"No open issues are tagged directly in {target_area} right now. Here are recent active issues across Mysuru:\n\n{fb_en}"
+                    msg = f"No open issues are tagged directly in {loc_target} right now. Here are recent active issues across Mysuru:\n\n{formatted_fb}"
             else:
                 if "kannada" in language.lower():
                     msg = f"{target_area} ನಲ್ಲಿ ಪ್ರಸ್ತುತ ಯಾವುದೇ ಬಾಕಿ ಸಮಸ್ಯೆಗಳಿಲ್ಲ. ಹೊಸ ಸಮಸ್ಯೆ ಕಂಡರೆ ವರದಿ ಮಾಡಿ."
@@ -700,14 +779,12 @@ class ChatbotService:
                 executed_tool_results.append(search_res)
                 found = search_res.get("issues", [])
                 if found:
+                    lines = "\n".join([_format_issue_bullet(i, language) for i in found[:5]])
                     if "kannada" in language.lower():
-                        lines = "\n".join([f"• {i['title']} ({i['area']}) — ಆದ್ಯತೆ: {i['priority_level'].upper()}, ಸ್ಥಿತಿ: {i['status']}, ಬೆಂಬಲಿಗರು: {i['support_count']}" for i in found[:5]])
                         msg = f"ನಿಮ್ಮ ಪ್ರಶ್ನೆಗೆ ಸಂಬಂಧಿಸಿದ ಲೈವ್ ಸಮಸ್ಯೆಗಳು ({len(found)}):\n\n{lines}"
                     elif "hindi" in language.lower():
-                        lines = "\n".join([f"• {i['title']} ({i['area']}) — प्राथमिकता: {i['priority_level'].upper()}, स्थिति: {i['status']}, समर्थक: {i['support_count']}" for i in found[:5]])
                         msg = f"आपके प्रश्न से संबंधित लाइव समस्याएं ({len(found)}):\n\n{lines}"
                     else:
-                        lines = "\n".join([f"• {i['title']} ({i['area']}) — Priority: {i['priority_level'].upper()}, Status: {i['status']}, Supporters: {i['support_count']}" for i in found[:5]])
                         msg = f"Matching Live Civic Issues ({len(found)} found):\n\n{lines}"
                 else:
                     if "kannada" in language.lower():
@@ -794,14 +871,12 @@ class ChatbotService:
                 matched_issues = search_res.get("issues", []) if search_res else []
                 if matched_issues:
                     executed_tool_results.append(search_res)
+                    lines = "\n".join([_format_issue_bullet(i, language) for i in matched_issues[:5]])
                     if "kannada" in language.lower():
-                        lines = "\n".join([f"• {i['title']} ({i['area']}) — ಆದ್ಯತೆ: {i['priority_level'].upper()}, ಸ್ಥಿತಿ: {i['status']}" for i in matched_issues[:5]])
                         msg = f"ಮೈಸೂರಿನ ಪ್ರಸ್ತುತ ಲೈವ್ ಸಮಸ್ಯೆಗಳು ({len(matched_issues)}):\n\n{lines}"
                     elif "hindi" in language.lower():
-                        lines = "\n".join([f"• {i['title']} ({i['area']}) — प्राथमिकता: {i['priority_level'].upper()}, स्थिति: {i['status']}" for i in matched_issues[:5]])
                         msg = f"मैसूर की वर्तमान लाइव समस्याएं ({len(matched_issues)}):\n\n{lines}"
                     else:
-                        lines = "\n".join([f"• {i['title']} ({i['area']}) — {i['priority_level'].upper()}, Status: {i['status']}" for i in matched_issues[:5]])
                         msg = f"Current Live Civic Issues in Mysuru ({len(matched_issues)} found):\n\n{lines}"
                 elif docs:
                     executed_tool_results.append(rag_res)

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Building2, Sparkles, FileText, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Building2, Sparkles, FileText, ChevronDown, ChevronUp } from 'lucide-react';
 import { Card } from '../common/Card';
+import { useLanguage } from '../../context/LanguageContext';
+import { useTranslatedText } from '../../hooks/useTranslatedText';
 
 export interface CorporationResponseCardProps {
   officialResponse: string;
@@ -13,7 +15,10 @@ export const CorporationResponseCard: React.FC<CorporationResponseCardProps> = (
   simplifiedResponse,
   createdAt
 }) => {
+  const { language, t } = useLanguage();
   const [showOriginal, setShowOriginal] = useState(false);
+  const translatedSimplified = useTranslatedText(simplifiedResponse, language);
+  const translatedOfficial = useTranslatedText(officialResponse, language);
 
   if (!officialResponse) return null;
 
@@ -45,11 +50,11 @@ export const CorporationResponseCard: React.FC<CorporationResponseCardProps> = (
           </div>
           <div>
             <h4 style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--color-primary-800)' }}>
-              Official Municipal Corporation Statement
+              {t.officialStatementTitle}
             </h4>
             {createdAt && (
               <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                Issued on {new Date(createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                {t.issuedOnPrefix} {new Date(createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
               </span>
             )}
           </div>
@@ -70,7 +75,7 @@ export const CorporationResponseCard: React.FC<CorporationResponseCardProps> = (
             }}
           >
             <Sparkles size={12} />
-            AI-Simplified Available
+            {t.aiSimplifiedAvailable}
           </span>
         )}
       </div>
@@ -87,10 +92,10 @@ export const CorporationResponseCard: React.FC<CorporationResponseCardProps> = (
             }}
           >
             <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-accent-600)', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
-              <Sparkles size={13} /> Easy-to-understand explanation
+              <Sparkles size={13} /> {t.easyExplanationLabel}
             </span>
             <p style={{ fontSize: '0.95rem', color: 'var(--color-text-primary)', lineHeight: 1.55 }}>
-              {simplifiedResponse}
+              {translatedSimplified}
             </p>
           </div>
 
@@ -112,7 +117,7 @@ export const CorporationResponseCard: React.FC<CorporationResponseCardProps> = (
             }}
           >
             <FileText size={14} />
-            <span>{showOriginal ? 'Hide original official text' : 'View original formal response'}</span>
+            <span>{showOriginal ? t.hideOriginalText : t.viewOriginalResponse}</span>
             {showOriginal ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>
 
@@ -129,15 +134,15 @@ export const CorporationResponseCard: React.FC<CorporationResponseCardProps> = (
               }}
             >
               <strong style={{ display: 'block', marginBottom: '4px', color: 'var(--color-primary-800)' }}>
-                Original Corporation Notice:
+                {t.originalNoticeLabel}
               </strong>
-              {officialResponse}
+              {translatedOfficial}
             </div>
           )}
         </div>
       ) : (
         <p style={{ fontSize: '0.925rem', color: 'var(--color-text-primary)', lineHeight: 1.55 }}>
-          {officialResponse}
+          {translatedOfficial}
         </p>
       )}
     </Card>

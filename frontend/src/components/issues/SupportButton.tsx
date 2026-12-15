@@ -4,6 +4,7 @@ import { Button } from '../common/Button';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../lib/api';
+import { useLanguage } from '../../context/LanguageContext';
 
 export interface SupportButtonProps {
   issueId: string;
@@ -22,6 +23,7 @@ export const SupportButton: React.FC<SupportButtonProps> = ({
 }) => {
   const { user } = useAuth();
   const { success, error } = useToast();
+  const { t } = useLanguage();
 
   const [isSupported, setIsSupported] = useState(initialSupported);
   const [supportCount, setSupportCount] = useState(initialCount);
@@ -32,7 +34,7 @@ export const SupportButton: React.FC<SupportButtonProps> = ({
     e.stopPropagation();
 
     if (!user?.id) {
-      error('Please sign in to support this civic issue.');
+      error(t.signInToSupport);
       return;
     }
 
@@ -44,12 +46,12 @@ export const SupportButton: React.FC<SupportButtonProps> = ({
       if (onCountChanged) onCountChanged(res.support_count, res.is_supported);
 
       if (res.is_supported) {
-        success('Supported!', 'You are now backing this community issue.');
+        success(t.supportedToastTitle, t.supportedToastDesc);
       } else {
-        success('Support removed', 'You removed your support from this issue.');
+        success(t.supportRemovedTitle, t.supportRemovedDesc);
       }
     } catch (err: any) {
-      error('Could not update support', err.message || 'Please try again.');
+      error('Error', err.message || 'Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -69,9 +71,9 @@ export const SupportButton: React.FC<SupportButtonProps> = ({
           color: '#065f46',
           fontWeight: 700
         }}
-        title="Click to remove your support"
+        title={t.supportedAction}
       >
-        <span>Supported ({supportCount})</span>
+        <span>{t.supportedAction} ({supportCount})</span>
       </Button>
     );
   }
@@ -83,9 +85,9 @@ export const SupportButton: React.FC<SupportButtonProps> = ({
       leftIcon={<ThumbsUp size={16} />}
       onClick={handleToggle}
       isLoading={isLoading}
-      title="Support this community problem"
+      title={t.supportAction}
     >
-      <span>Support ({supportCount})</span>
+      <span>{t.supportAction} ({supportCount})</span>
     </Button>
   );
 };

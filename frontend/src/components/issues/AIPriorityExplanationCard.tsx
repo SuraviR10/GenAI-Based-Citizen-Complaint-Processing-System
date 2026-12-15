@@ -1,7 +1,10 @@
 import React from 'react';
-import { Sparkles, CheckCircle2, Info, AlertTriangle } from 'lucide-react';
+import { Sparkles, CheckCircle2, Info } from 'lucide-react';
 import { Card } from '../common/Card';
-import { PriorityExplanationResult, PriorityCalculationResult } from '../../lib/types';
+import { PriorityCalculationResult } from '../../lib/types';
+import { useLanguage } from '../../context/LanguageContext';
+import { getPriorityLabel } from '../../lib/i18n';
+import { useTranslatedText } from '../../hooks/useTranslatedText';
 
 export interface AIPriorityExplanationCardProps {
   priorityScore: number;
@@ -17,12 +20,14 @@ export const AIPriorityExplanationCard: React.FC<AIPriorityExplanationCardProps>
   priorityLevel,
   explanation,
   keyFactors = [],
-  priorityDetails,
-  isFallback = false
+  priorityDetails
 }) => {
-  const displayExplanation = explanation || priorityDetails?.explanation_summary || (
+  const { language, t } = useLanguage();
+  const rawExplanation = explanation || priorityDetails?.explanation_summary || (
     `This issue has been evaluated with a priority score of ${priorityScore}/100 (${priorityLevel.toUpperCase()}) based on reported safety concerns, community support volume, and duration.`
   );
+  const displayExplanation = useTranslatedText(rawExplanation, language);
+  const localizedPriority = getPriorityLabel(priorityLevel, language);
 
   return (
     <Card
@@ -38,7 +43,7 @@ export const AIPriorityExplanationCard: React.FC<AIPriorityExplanationCardProps>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Sparkles size={18} color="var(--color-accent-600)" />
           <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--color-primary-800)' }}>
-            Why This Issue Received {priorityLevel.toUpperCase()} Priority
+            {t.whyPriorityReceivedPrefix} {localizedPriority} {t.whyPriorityReceivedSuffix}
           </h3>
         </div>
 
@@ -53,7 +58,7 @@ export const AIPriorityExplanationCard: React.FC<AIPriorityExplanationCardProps>
             border: '1px solid rgba(0, 173, 181, 0.2)'
           }}
         >
-          AI-generated priority explanation
+          {t.aiGeneratedPriorityBadge}
         </span>
       </div>
 
@@ -101,22 +106,22 @@ export const AIPriorityExplanationCard: React.FC<AIPriorityExplanationCardProps>
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, marginBottom: '6px' }}>
-            <span>Deterministic Urgency Score</span>
+            <span>{t.deterministicUrgencyScore}</span>
             <span style={{ color: 'var(--color-primary-800)' }}>{priorityDetails.priority_score} / 100</span>
           </div>
           <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.75rem' }}>
-            <span>Severity: {priorityDetails.factors.severity_score}/25</span>
-            <span>Accidents: {priorityDetails.factors.accidents_score}/20</span>
-            <span>Injuries: {priorityDetails.factors.injuries_score}/15</span>
-            <span>Community: {priorityDetails.factors.community_support_score}/15</span>
-            <span>Duration: {priorityDetails.factors.duration_score}/10</span>
+            <span>{t.severityLabel}: {priorityDetails.factors.severity_score}/25</span>
+            <span>{t.accidentsLabel}: {priorityDetails.factors.accidents_score}/20</span>
+            <span>{t.injuriesLabel}: {priorityDetails.factors.injuries_score}/15</span>
+            <span>{t.communityLabel}: {priorityDetails.factors.community_support_score}/15</span>
+            <span>{t.durationLabel}: {priorityDetails.factors.duration_score}/10</span>
           </div>
         </div>
       )}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '12px' }}>
         <Info size={13} style={{ flexShrink: 0 }} />
-        <span>Explanation generated using structured citizen facts only without altering calculated scores.</span>
+        <span>{t.priorityExplanationFootnote}</span>
       </div>
     </Card>
   );

@@ -2,6 +2,7 @@ import React from 'react';
 import { ShieldCheck, Users, Camera, AlertOctagon, MapPin, Info } from 'lucide-react';
 import { Card } from '../common/Card';
 import { CorroborationResult } from '../../lib/types';
+import { useLanguage } from '../../context/LanguageContext';
 
 export interface CorroborationCardProps {
   corroboration?: CorroborationResult;
@@ -22,6 +23,8 @@ export const CorroborationCard: React.FC<CorroborationCardProps> = ({
   accidentsCount,
   injuriesCount = 0
 }) => {
+  const { t } = useLanguage();
+
   const getBadgeStyle = (level: string) => {
     switch (level.toLowerCase()) {
       case 'strong':
@@ -29,28 +32,28 @@ export const CorroborationCard: React.FC<CorroborationCardProps> = ({
           bg: '#ecfdf5',
           text: '#065f46',
           border: '#a7f3d0',
-          label: 'Strong Community Corroboration'
+          label: t.corroborationStrong
         };
       case 'high':
         return {
           bg: '#eff6ff',
           text: '#1e40af',
           border: '#bfdbfe',
-          label: 'High Community Corroboration'
+          label: t.corroborationHigh
         };
       case 'moderate':
         return {
           bg: '#fffbeb',
           text: '#92400e',
           border: '#fde68a',
-          label: 'Moderate Community Corroboration'
+          label: t.corroborationModerate
         };
       default:
         return {
           bg: '#f8fafc',
           text: '#475569',
           border: '#e2e8f0',
-          label: 'Initial Citizen Report'
+          label: t.corroborationLow
         };
     }
   };
@@ -64,7 +67,7 @@ export const CorroborationCard: React.FC<CorroborationCardProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <ShieldCheck size={18} color="var(--color-accent-600)" />
           <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--color-primary-800)' }}>
-            Community Evidence & Corroboration
+            {t.corroborationTitle}
           </h3>
         </div>
 
@@ -88,48 +91,48 @@ export const CorroborationCard: React.FC<CorroborationCardProps> = ({
         <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--color-bg-subtle)', border: '1px solid var(--color-border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '2px' }}>
             <Users size={13} />
-            <span>Reports & Backing</span>
+            <span>{t.reportsAndBacking}</span>
           </div>
           <p style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-primary-800)' }}>
-            {complaintsCount} report(s) • {supportCount} backer(s)
+            {complaintsCount} {t.reportsShort} • {supportCount} {t.backersShort}
           </p>
         </div>
 
         <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--color-bg-subtle)', border: '1px solid var(--color-border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '2px' }}>
             <Camera size={13} />
-            <span>Photo Proof</span>
+            <span>{t.photoProof}</span>
           </div>
           <p style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-primary-800)' }}>
-            {evidenceCount > 0 ? `${evidenceCount} photo(s) attached` : 'No photos attached yet'}
+            {evidenceCount > 0 ? `${evidenceCount} ${t.photosAttachedSuffix}` : t.noPhotosAttached}
           </p>
         </div>
 
         <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--color-bg-subtle)', border: '1px solid var(--color-border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '2px' }}>
             <AlertOctagon size={13} color={accidentsCount > 0 ? 'var(--color-critical)' : 'var(--color-text-muted)'} />
-            <span>Reported Incidents</span>
+            <span>{t.reportedIncidents}</span>
           </div>
           <p style={{ fontSize: '0.9rem', fontWeight: 700, color: accidentsCount > 0 ? '#991b1b' : 'var(--color-text-primary)' }}>
-            {accidentsCount > 0 ? `${accidentsCount} accident(s)` : 'No collisions reported'}
-            {injuriesCount > 0 && ` (${injuriesCount} injury)`}
+            {accidentsCount > 0 ? `${accidentsCount} ${t.accidentsShort}` : t.noCollisionsReported}
+            {injuriesCount > 0 && ` (${injuriesCount} ${t.injuriesLabel})`}
           </p>
         </div>
 
         <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--color-bg-subtle)', border: '1px solid var(--color-border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '2px' }}>
             <MapPin size={13} />
-            <span>Locality Match</span>
+            <span>{t.localityMatch}</span>
           </div>
           <p style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-primary-800)' }}>
-            High Geographic Agreement
+            {t.highGeographicAgreement}
           </p>
         </div>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
         <Info size={13} style={{ flexShrink: 0 }} />
-        <span>Corroboration reflects multi-source community signals and does not substitute for official site inspection.</span>
+        <span>{t.corroborationFootnote}</span>
       </div>
     </Card>
   );

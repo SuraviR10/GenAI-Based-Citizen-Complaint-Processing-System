@@ -275,6 +275,68 @@ export interface Translations {
   faq5Category: string;
   faq5Question: string;
   faq5Answer: string;
+
+  // Extended Cards, Badges, Filters & Actions
+  moreFilters: string;
+  fewerOptions: string;
+  nearPrefix: string;
+  latestPrefix: string;
+  supportAction: string;
+  supportedAction: string;
+  signInToSupport: string;
+  supportedToastTitle: string;
+  supportedToastDesc: string;
+  supportRemovedTitle: string;
+  supportRemovedDesc: string;
+  aiSummaryTitle: string;
+  automatedTriageSynthesis: string;
+  aiSummaryFootnote: string;
+  whyNeedsAttentionTitle: string;
+  citizenReportedInfo: string;
+  safetyHazardLabel: string;
+  activeHazardFlagged: string;
+  noCollisionsReported: string;
+  collisionsReportedSuffix: string;
+  communityBackingLabel: string;
+  verifiedSupportersSuffix: string;
+  citizenComplaintsLabel: string;
+  combinedReportsSuffix: string;
+  whyAttentionFootnote: string;
+  whyPriorityReceivedPrefix: string;
+  whyPriorityReceivedSuffix: string;
+  aiGeneratedPriorityBadge: string;
+  deterministicUrgencyScore: string;
+  severityLabel: string;
+  accidentsLabel: string;
+  injuriesLabel: string;
+  communityLabel: string;
+  durationLabel: string;
+  priorityExplanationFootnote: string;
+  corroborationTitle: string;
+  corroborationStrong: string;
+  corroborationHigh: string;
+  corroborationModerate: string;
+  corroborationLow: string;
+  reportsAndBacking: string;
+  reportsShort: string;
+  backersShort: string;
+  photoProof: string;
+  photosAttachedSuffix: string;
+  noPhotosAttached: string;
+  reportedIncidents: string;
+  accidentsShort: string;
+  localityMatch: string;
+  highGeographicAgreement: string;
+  corroborationFootnote: string;
+  officialStatementTitle: string;
+  issuedOnPrefix: string;
+  aiSimplifiedAvailable: string;
+  easyExplanationLabel: string;
+  hideOriginalText: string;
+  viewOriginalResponse: string;
+  originalNoticeLabel: string;
+  aiAssistedBadge: string;
+  allAreasFilter: string;
 }
 
 export const translations: Record<LanguageCode, Translations> = {
@@ -532,7 +594,68 @@ export const translations: Record<LanguageCode, Translations> = {
     faq4Answer: 'CivicConnect AI computes a priority score based on: (1) active safety hazards or reported collisions, (2) duration of the problem, (3) community support volume, and (4) proximity to schools, hospitals, or transit nodes.',
     faq5Category: 'Tracking & Updates',
     faq5Question: 'How do I track progress?',
-    faq5Answer: 'You can track real-time progress on the "Track Progress" page for any issue. The municipal corporation records updates whenever a report is reviewed, an inspection is carried out, or a field maintenance crew is dispatched.'
+    faq5Answer: 'You can track real-time progress on the "Track Progress" page for any issue. The municipal corporation records updates whenever a report is reviewed, an inspection is carried out, or a field maintenance crew is dispatched.',
+
+    moreFilters: 'More Filters',
+    fewerOptions: 'Fewer Options',
+    nearPrefix: 'Near',
+    latestPrefix: 'Latest:',
+    supportAction: 'Support',
+    supportedAction: 'Supported',
+    signInToSupport: 'Please sign in to support this civic issue.',
+    supportedToastTitle: 'Supported!',
+    supportedToastDesc: 'You are now backing this community issue.',
+    supportRemovedTitle: 'Support removed',
+    supportRemovedDesc: 'You removed your support from this issue.',
+    aiSummaryTitle: 'AI-Generated Summary',
+    automatedTriageSynthesis: 'Automated Triage Synthesis',
+    aiSummaryFootnote: 'Generated from consolidated citizen reports to aid quick comprehension.',
+    whyNeedsAttentionTitle: 'Why this issue needs attention',
+    citizenReportedInfo: 'Citizen-reported information',
+    safetyHazardLabel: 'Safety Hazard',
+    activeHazardFlagged: 'Active hazard flagged',
+    noCollisionsReported: 'No collisions reported',
+    collisionsReportedSuffix: 'citizen-reported collision(s)',
+    communityBackingLabel: 'Community Backing',
+    verifiedSupportersSuffix: 'verified supporters',
+    citizenComplaintsLabel: 'Citizen Complaints',
+    combinedReportsSuffix: 'combined citizen report(s)',
+    whyAttentionFootnote: 'Note: Priority rankings combine citizen-reported safety cues and community support; verify physical severity on site.',
+    whyPriorityReceivedPrefix: 'Why This Issue Received',
+    whyPriorityReceivedSuffix: 'Priority',
+    aiGeneratedPriorityBadge: 'AI-generated priority explanation',
+    deterministicUrgencyScore: 'Deterministic Urgency Score',
+    severityLabel: 'Severity',
+    accidentsLabel: 'Accidents',
+    injuriesLabel: 'Injuries',
+    communityLabel: 'Community',
+    durationLabel: 'Duration',
+    priorityExplanationFootnote: 'Explanation generated using structured citizen facts only without altering calculated scores.',
+    corroborationTitle: 'Community Evidence & Corroboration',
+    corroborationStrong: 'Strong Community Corroboration',
+    corroborationHigh: 'High Community Corroboration',
+    corroborationModerate: 'Moderate Community Corroboration',
+    corroborationLow: 'Initial Citizen Report',
+    reportsAndBacking: 'Reports & Backing',
+    reportsShort: 'report(s)',
+    backersShort: 'backer(s)',
+    photoProof: 'Photo Proof',
+    photosAttachedSuffix: 'photo(s) attached',
+    noPhotosAttached: 'No photos attached yet',
+    reportedIncidents: 'Reported Incidents',
+    accidentsShort: 'accident(s)',
+    localityMatch: 'Locality Match',
+    highGeographicAgreement: 'High Geographic Agreement',
+    corroborationFootnote: 'Corroboration reflects multi-source community signals and does not substitute for official site inspection.',
+    officialStatementTitle: 'Official Municipal Corporation Statement',
+    issuedOnPrefix: 'Issued on',
+    aiSimplifiedAvailable: 'AI-Simplified Available',
+    easyExplanationLabel: 'Easy-to-understand explanation',
+    hideOriginalText: 'Hide original official text',
+    viewOriginalResponse: 'View original formal response',
+    originalNoticeLabel: 'Original Corporation Notice:',
+    aiAssistedBadge: 'AI-Assisted',
+    allAreasFilter: 'All Localities in Mysuru'
   },
 
   Kannada: {
@@ -789,7 +912,68 @@ export const translations: Record<LanguageCode, Translations> = {
     faq4Answer: 'AI ತೀವ್ರತೆ, ಸುರಕ್ಷತಾ ಅಪಾಯಗಳು, ಸಮಸ್ಯೆಯ ಅವಧಿ ಮತ್ತು ಸಮುದಾಯ ಬೆಂಬಲದ ಆಧಾರದ ಮೇಲೆ 1 ರಿಂದ 5 ರವರೆಗೆ ಆದ್ಯತೆಯ ಅಂಕವನ್ನು ಲೆಕ್ಕಾಚಾರ ಮಾಡುತ್ತದೆ.',
     faq5Category: 'ಟ್ರ್ಯಾಕಿಂಗ್ ಮತ್ತು ನವೀಕರಣಗಳು',
     faq5Question: 'ಪ್ರಗತಿಯನ್ನು ಹೇಗೆ ಟ್ರ್ಯಾಕ್ ಮಾಡುವುದು?',
-    faq5Answer: 'ನೀವು "ಪ್ರಗತಿ ಟ್ರ್ಯಾಕ್ ಮಾಡಿ" ಪುಟದಲ್ಲಿ ನೈಜ ಸಮಯದ ಮಾಹಿತಿಯನ್ನು ವೀಕ್ಷಿಸಬಹುದು. ಪುರಸಭೆ ಪರಿಶೀಲನೆ ನಡೆಸಿದಾಗ ಅಥವಾ ದುರಸ್ತಿ ಸಿಬ್ಬಂದಿಯನ್ನು ನಿಯೋಜಿಸಿದಾಗ ನವೀಕರಣಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.'
+    faq5Answer: 'ನೀವು "ಪ್ರಗತಿ ಟ್ರ್ಯಾಕ್ ಮಾಡಿ" ಪುಟದಲ್ಲಿ ನೈಜ ಸಮಯದ ಮಾಹಿತಿಯನ್ನು ವೀಕ್ಷಿಸಬಹುದು. ಪುರಸಭೆ ಪರಿಶೀಲನೆ ನಡೆಸಿದಾಗ ಅಥವಾ ದುರಸ್ತಿ ಸಿಬ್ಬಂದಿಯನ್ನು ನಿಯೋಜಿಸಿದಾಗ ನವೀಕರಣಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
+
+    moreFilters: 'ಹೆಚ್ಚಿನ ಫಿಲ್ಟರ್‌ಗಳು',
+    fewerOptions: 'ಕಡಿಮೆ ಆಯ್ಕೆಗಳು',
+    nearPrefix: 'ಹತ್ತಿರ:',
+    latestPrefix: 'ಇತ್ತೀಚಿನದು:',
+    supportAction: 'ಬೆಂಬಲಿಸಿ',
+    supportedAction: 'ಬೆಂಬಲಿಸಲಾಗಿದೆ',
+    signInToSupport: 'ಈ ಸಮಸ್ಯೆಯನ್ನು ಬೆಂಬಲಿಸಲು ದಯವಿಟ್ಟು ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+    supportedToastTitle: 'ಬೆಂಬಲ ನೀಡಲಾಗಿದೆ!',
+    supportedToastDesc: 'ನೀವು ಈಗ ಈ ಸಮುದಾಯ ಸಮಸ್ಯೆಗೆ ಬೆಂಬಲ ನೀಡಿದ್ದೀರಿ.',
+    supportRemovedTitle: 'ಬೆಂಬಲ ಹಿಂಪಡೆಯಲಾಗಿದೆ',
+    supportRemovedDesc: 'ಈ ಸಮಸ್ಯೆಯಿಂದ ನಿಮ್ಮ ಬೆಂಬಲವನ್ನು ಹಿಂಪಡೆಯಲಾಗಿದೆ.',
+    aiSummaryTitle: 'AI ರಚಿಸಿದ ಸಾರಾಂಶ',
+    automatedTriageSynthesis: 'ಸ್ವಯಂಚಾಲಿತ ಟ್ರಯೇಜ್ ಸಾರಾಂಶ',
+    aiSummaryFootnote: 'ತ್ವರಿತ ತಿಳುವಳಿಕೆಗಾಗಿ ಒಗ್ಗೂಡಿಸಿದ ನಾಗರಿಕ ವರದಿಗಳಿಂದ ರಚಿಸಲಾಗಿದೆ.',
+    whyNeedsAttentionTitle: 'ಈ ಸಮಸ್ಯೆಗೆ ಏಕೆ ಗಮನ ಅಗತ್ಯವಿದೆ',
+    citizenReportedInfo: 'ನಾಗರಿಕರು ವರದಿ ಮಾಡಿದ ಮಾಹಿತಿ',
+    safetyHazardLabel: 'ಸುರಕ್ಷತಾ ಅಪಾಯ',
+    activeHazardFlagged: 'ಸಕ್ರಿಯ ಅಪಾಯ ಗುರುತಿಸಲಾಗಿದೆ',
+    noCollisionsReported: 'ಯಾವುದೇ ಅಪಘಾತ ವರದಿಯಾಗಿಲ್ಲ',
+    collisionsReportedSuffix: 'ನಾಗರಿಕ-ವರದಿ ಅಪಘಾತ(ಗಳು)',
+    communityBackingLabel: 'ಸಮುದಾಯದ ಬೆಂಬಲ',
+    verifiedSupportersSuffix: 'ಪರಿಶೀಲಿತ ಬೆಂಬಲಿಗರು',
+    citizenComplaintsLabel: 'ನಾಗರಿಕ ದೂರುಗಳು',
+    combinedReportsSuffix: 'ಒಗ್ಗೂಡಿಸಿದ ನಾಗರಿಕ ವರದಿ(ಗಳು)',
+    whyAttentionFootnote: 'ಸೂಚನೆ: ಆದ್ಯತೆಯ ಶ್ರೇಣಿಯು ನಾಗರಿಕರ ಸುರಕ್ಷತಾ ಸೂಚನೆಗಳು ಮತ್ತು ಸಮುದಾಯದ ಬೆಂಬಲವನ್ನು ಆಧರಿಸಿದೆ.',
+    whyPriorityReceivedPrefix: 'ಈ ಸಮಸ್ಯೆಗೆ ಏಕೆ',
+    whyPriorityReceivedSuffix: 'ಆದ್ಯತೆ ನೀಡಲಾಗಿದೆ',
+    aiGeneratedPriorityBadge: 'AI ರಚಿಸಿದ ಆದ್ಯತಾ ವಿವರಣೆ',
+    deterministicUrgencyScore: 'ನಿಖರ ತುರ್ತು ಅಂಕ',
+    severityLabel: 'ತೀವ್ರತೆ',
+    accidentsLabel: 'ಅಪಘಾತಗಳು',
+    injuriesLabel: 'ಗಾಯಗಳು',
+    communityLabel: 'ಸಮುದಾಯ',
+    durationLabel: 'ಅವಧಿ',
+    priorityExplanationFootnote: 'ಲೆಕ್ಕಹಾಕಿದ ಅಂಕಗಳನ್ನು ಬದಲಾಯಿಸದೆ ನಾಗರಿಕರ ವಾಸ್ತವಿಕ ಅಂಶಗಳಿಂದ ವಿವರಣೆ ನೀಡಲಾಗಿದೆ.',
+    corroborationTitle: 'ಸಮುದಾಯದ ಪುರಾವೆ ಮತ್ತು ದೃಢೀಕರಣ',
+    corroborationStrong: 'ಬಲವಾದ ಸಮುದಾಯ ದೃಢೀಕರಣ',
+    corroborationHigh: 'ಹೆಚ್ಚಿನ ಸಮುದಾಯ ದೃಢೀಕರಣ',
+    corroborationModerate: 'ಮಧ್ಯಮ ಸಮುದಾಯ ದೃಢೀಕರಣ',
+    corroborationLow: 'ಆರಂಭಿಕ ನಾಗರಿಕ ವರದಿ',
+    reportsAndBacking: 'ವರದಿಗಳು ಮತ್ತು ಬೆಂಬಲ',
+    reportsShort: 'ವರದಿ(ಗಳು)',
+    backersShort: 'ಬೆಂಬಲಿಗರು',
+    photoProof: 'ಫೋಟೋ ಪುರಾವೆ',
+    photosAttachedSuffix: 'ಫೋಟೋ(ಗಳು) ಲಗತ್ತಿಸಲಾಗಿದೆ',
+    noPhotosAttached: 'ಇನ್ನೂ ಫೋಟೋ ಲಗತ್ತಿಸಲಾಗಿಲ್ಲ',
+    reportedIncidents: 'ವರದಿಯಾದ ಘಟನೆಗಳು',
+    accidentsShort: 'ಅಪಘಾತ(ಗಳು)',
+    localityMatch: 'ಸ್ಥಳ ಹೊಂದಾಣಿಕೆ',
+    highGeographicAgreement: 'ಹೆಚ್ಚಿನ ಸ್ಥಳೀಯ ಹೊಂದಾಣಿಕೆ',
+    corroborationFootnote: 'ಸಮುದಾಯದ ಪುರಾವೆಗಳು ಬಹು-ಮೂಲ ಸೂಚನೆಗಳನ್ನು ಪ್ರತಿಬಿಂಬಿಸುತ್ತವೆ ಮತ್ತು ಸ್ಥಳ ತಪಾಸಣೆಗೆ ಪರ್ಯಾಯವಲ್ಲ.',
+    officialStatementTitle: 'ಅಧಿಕೃತ ಪುರಸಭೆ ಪ್ರಕಟಣೆ',
+    issuedOnPrefix: 'ಪ್ರಕಟಿಸಿದ ದಿನಾಂಕ:',
+    aiSimplifiedAvailable: 'AI-ಸರಳೀಕೃತ ವಿವರ ಲಭ್ಯ',
+    easyExplanationLabel: 'ಸುಲಭವಾಗಿ ಅರ್ಥವಾಗುವ ವಿವರಣೆ',
+    hideOriginalText: 'ಮೂಲ ಅಧಿಕೃತ ಪಠ್ಯವನ್ನು ಮರೆಮಾಡಿ',
+    viewOriginalResponse: 'ಮೂಲ ಅಧಿಕೃತ ಪ್ರಕಟಣೆ ನೋಡಿ',
+    originalNoticeLabel: 'ಮೂಲ ಪುರಸಭೆ ಪ್ರಕಟಣೆ:',
+    aiAssistedBadge: 'AI-ನೆರವಿನ',
+    allAreasFilter: 'ಮೈಸೂರಿನ ಎಲ್ಲಾ ಪ್ರದೇಶಗಳು'
   },
 
   Hindi: {
@@ -1046,7 +1230,68 @@ export const translations: Record<LanguageCode, Translations> = {
     faq4Answer: 'AI गंभीरता, सुरक्षा जोखिमों, समस्या की अवधि और सामुदायिक समर्थन के आधार पर 1 से 5 तक प्राथमिकता स्कोर की गणना करता है।',
     faq5Category: 'ट्रैकिंग और अपडेट',
     faq5Question: 'प्रगति को कैसे ट्रैक करें?',
-    faq5Answer: 'आप "प्रगति ट्रैक करें" पेज पर लाइव जानकारी देख सकते हैं। जब भी नगर निगम निरीक्षण करता है या टीम भेजता है, तो अपडेट यहां दिखाई देते हैं।'
+    faq5Answer: 'आप "प्रगति ट्रैक करें" पेज पर लाइव जानकारी देख सकते हैं। जब भी नगर निगम निरीक्षण करता है या टीम भेजता है, तो अपडेट यहां दिखाई देते हैं।',
+
+    moreFilters: 'अधिक फ़िल्टर',
+    fewerOptions: 'कम विकल्प',
+    nearPrefix: 'पास:',
+    latestPrefix: 'नवीनतम:',
+    supportAction: 'समर्थन करें',
+    supportedAction: 'समर्थित',
+    signInToSupport: 'इस समस्या का समर्थन करने के लिए कृपया साइन इन करें।',
+    supportedToastTitle: 'समर्थन दर्ज!',
+    supportedToastDesc: 'अब आप इस सामुदायिक समस्या का समर्थन कर रहे हैं।',
+    supportRemovedTitle: 'समर्थन हटाया गया',
+    supportRemovedDesc: 'आपने इस समस्या से अपना समर्थन वापस ले लिया है।',
+    aiSummaryTitle: 'AI-जनित सारांश',
+    automatedTriageSynthesis: 'स्वचालित ट्राइएज संश्लेषण',
+    aiSummaryFootnote: 'त्वरित समझ के लिए समेकित नागरिक रिपोर्टों से तैयार किया गया।',
+    whyNeedsAttentionTitle: 'इस समस्या पर ध्यान क्यों आवश्यक है',
+    citizenReportedInfo: 'नागरिकों द्वारा दर्ज जानकारी',
+    safetyHazardLabel: 'सुरक्षा खतरा',
+    activeHazardFlagged: 'सक्रिय खतरा चिह्नित',
+    noCollisionsReported: 'कोई दुर्घटना दर्ज नहीं',
+    collisionsReportedSuffix: 'नागरिक-रिपोर्ट दुर्घटनाएं',
+    communityBackingLabel: 'सामुदायिक समर्थन',
+    verifiedSupportersSuffix: 'सत्यापित समर्थक',
+    citizenComplaintsLabel: 'नागरिक शिकायतें',
+    combinedReportsSuffix: 'संयुक्त नागरिक रिपोर्ट',
+    whyAttentionFootnote: 'नोट: प्राथमिकता रैंकिंग नागरिक सुरक्षा संकेतों और सामुदायिक समर्थन पर आधारित है।',
+    whyPriorityReceivedPrefix: 'इस समस्या को क्यों',
+    whyPriorityReceivedSuffix: 'प्राथमिकता मिली',
+    aiGeneratedPriorityBadge: 'AI-जनित प्राथमिकता विवरण',
+    deterministicUrgencyScore: 'निर्धारित तात्कालिकता स्कोर',
+    severityLabel: 'गंभीरता',
+    accidentsLabel: 'दुर्घटनाएं',
+    injuriesLabel: 'चोटें',
+    communityLabel: 'समुदाय',
+    durationLabel: 'अवधि',
+    priorityExplanationFootnote: 'गणना किए गए स्कोर को बदले बिना केवल ठोस नागरिक तथ्यों से विवरण तैयार किया गया।',
+    corroborationTitle: 'सामुदायिक प्रमाण और पुष्टि',
+    corroborationStrong: 'मजबूत सामुदायिक पुष्टि',
+    corroborationHigh: 'उच्च सामुदायिक पुष्टि',
+    corroborationModerate: 'मध्यम सामुदायिक पुष्टि',
+    corroborationLow: 'प्रारंभिक नागरिक रिपोर्ट',
+    reportsAndBacking: 'रिपोर्ट और समर्थन',
+    reportsShort: 'रिपोर्ट',
+    backersShort: 'समर्थक',
+    photoProof: 'फोटो प्रमाण',
+    photosAttachedSuffix: 'फोटो संलग्न',
+    noPhotosAttached: 'अभी तक कोई फोटो संलग्न नहीं',
+    reportedIncidents: 'दर्ज घटनाएं',
+    accidentsShort: 'दुर्घटनाएं',
+    localityMatch: 'स्थान मिलान',
+    highGeographicAgreement: 'उच्च स्थानीय सहमति',
+    corroborationFootnote: 'सामुदायिक पुष्टि बहु-स्रोत संकेतों को दर्शाती है और स्थल निरीक्षण का विकल्प नहीं है।',
+    officialStatementTitle: 'आधिकारिक नगर निगम वक्तव्य',
+    issuedOnPrefix: 'जारी दिनांक:',
+    aiSimplifiedAvailable: 'AI-सरलीकृत विवरण उपलब्ध',
+    easyExplanationLabel: 'सरल शब्दों में विवरण',
+    hideOriginalText: 'मूल आधिकारिक पाठ छिपाएं',
+    viewOriginalResponse: 'मूल औपचारिक उत्तर देखें',
+    originalNoticeLabel: 'मूल नगर निगम सूचना:',
+    aiAssistedBadge: 'AI-सहायता प्राप्त',
+    allAreasFilter: 'मैसूर के सभी क्षेत्र'
   }
 };
 
@@ -1113,6 +1358,11 @@ export const getStatusLabel = (status: string, lang: LanguageCode): string => {
       Kannada: 'ಸಿಬ್ಬಂದಿ ನಿಯೋಜಿಸಲಾಗಿದೆ',
       Hindi: 'कार्यकर्ता नियुक्त'
     },
+    inspection: {
+      English: 'Inspection',
+      Kannada: 'ಸ್ಥಳ ತಪಾಸಣೆ',
+      Hindi: 'स्थल निरीक्षण'
+    },
     in_progress: {
       English: 'In Progress',
       Kannada: 'ಪ್ರಗತಿಯಲ್ಲಿದೆ',
@@ -1122,6 +1372,16 @@ export const getStatusLabel = (status: string, lang: LanguageCode): string => {
       English: 'Resolved',
       Kannada: 'ಪರಿಹರಿಸಲಾಗಿದೆ',
       Hindi: 'हल किया गया'
+    },
+    resolved: {
+      English: 'Resolved',
+      Kannada: 'ಪರಿಹರಿಸಲಾಗಿದೆ',
+      Hindi: 'हल किया गया'
+    },
+    rejected: {
+      English: 'Declined',
+      Kannada: 'ತಿರಸ್ಕರಿಸಲಾಗಿದೆ',
+      Hindi: 'अस्वीकृत'
     }
   };
 
@@ -1131,28 +1391,52 @@ export const getStatusLabel = (status: string, lang: LanguageCode): string => {
 export const getPriorityLabel = (priority: string, lang: LanguageCode): string => {
   const prioMap: Record<string, Record<LanguageCode, string>> = {
     critical: {
-      English: 'Critical',
-      Kannada: 'ಅತ್ಯಂತ ತುರ್ತು (Critical)',
-      Hindi: 'अत्यंत गंभीर (Critical)'
+      English: 'Critical Priority',
+      Kannada: 'ಅತ್ಯಂತ ತುರ್ತು ಆದ್ಯತೆ',
+      Hindi: 'अत्यंत गंभीर प्राथमिकता'
     },
     high: {
-      English: 'High',
-      Kannada: 'ಹೆಚ್ಚಿನ ಆದ್ಯತೆ (High)',
-      Hindi: 'उच्च प्राथमिकता (High)'
+      English: 'High Priority',
+      Kannada: 'ಹೆಚ್ಚಿನ ಆದ್ಯತೆ',
+      Hindi: 'उच्च प्राथमिकता'
     },
     medium: {
-      English: 'Medium',
-      Kannada: 'ಮಧ್ಯಮ ಆದ್ಯತೆ (Medium)',
-      Hindi: 'मध्यम प्राथमिकता (Medium)'
+      English: 'Medium Priority',
+      Kannada: 'ಮಧ್ಯಮ ಆದ್ಯತೆ',
+      Hindi: 'मध्यम प्राथमिकता'
     },
     low: {
-      English: 'Low',
-      Kannada: 'ಕಡಿಮೆ ಆದ್ಯತೆ (Low)',
-      Hindi: 'कम प्राथमिकता (Low)'
+      English: 'Low Priority',
+      Kannada: 'ಕಡಿಮೆ ಆದ್ಯತೆ',
+      Hindi: 'कम प्राथमिकता'
     }
   };
 
-  return prioMap[priority]?.[lang] || priority;
+  return prioMap[priority.toLowerCase()]?.[lang] || priority;
+};
+
+export const getAreaLabel = (area: string, lang: LanguageCode): string => {
+  if (!area || lang === 'English') return area;
+  const areaMap: Record<string, Record<LanguageCode, string>> = {
+    Gokulam: { English: 'Gokulam', Kannada: 'ಗೋಕುಲಂ', Hindi: 'गोकुलम' },
+    Kuvempunagar: { English: 'Kuvempunagar', Kannada: 'ಕುವೆಂಪುನಗರ', Hindi: 'कुवेम्पुनगर' },
+    Vijayanagar: { English: 'Vijayanagar', Kannada: 'ವಿಜಯನಗರ', Hindi: 'विजयनगर' },
+    Hebbal: { English: 'Hebbal', Kannada: 'ಹೆಬ್ಬಾಳ್', Hindi: 'हेब्बाल' },
+    Jayalakshmipuram: { English: 'Jayalakshmipuram', Kannada: 'ಜಯಲಕ್ಷ್ಮೀಪುರಂ', Hindi: 'जयलक्ष्मीपुरम' },
+    Saraswathipuram: { English: 'Saraswathipuram', Kannada: 'ಸರಸ್ವತಿಪುರಂ', Hindi: 'सरस्वतीपुरम' },
+    Nazarbad: { English: 'Nazarbad', Kannada: 'ನಜರ್‌ಬಾದ್', Hindi: 'नजरबाद' },
+    'JP Nagar': { English: 'JP Nagar', Kannada: 'ಜೆಪಿ ನಗರ', Hindi: 'जेपी नगर' },
+    Vontikoppal: { English: 'Vontikoppal', Kannada: 'ಒಂಟಿಕೊಪ್ಪಲ್', Hindi: 'वोंटिकोप्पल' },
+    Dattagalli: { English: 'Dattagalli', Kannada: 'ದಟ್ಟಗಳ್ಳಿ', Hindi: 'दत्तागल्ली' },
+    Yadavagiri: { English: 'Yadavagiri', Kannada: 'ಯಾದವಗಿರಿ', Hindi: 'यादवगिरी' },
+    Bannimantap: { English: 'Bannimantap', Kannada: 'ಬನ್ನಿಮಂಟಪ', Hindi: 'बन्नीमंटप' },
+    'Siddhartha Layout': { English: 'Siddhartha Layout', Kannada: 'ಸಿದ್ಧಾರ್ಥ ಬಡಾವಣೆ', Hindi: 'सिद्धार्थ लेआउट' },
+    Chamundipuram: { English: 'Chamundipuram', Kannada: 'ಚಾಮುಂಡಿಪುರಂ', Hindi: 'चामुंडीपुरम' },
+    Mysuru: { English: 'Mysuru', Kannada: 'ಮೈಸೂರು', Hindi: 'मैसूर' },
+    'Local Area': { English: 'Local Area', Kannada: 'ಸ್ಥಳೀಯ ಪ್ರದೇಶ', Hindi: 'स्थानीय क्षेत्र' }
+  };
+
+  return areaMap[area]?.[lang] || area;
 };
 
 export const getDurationLabel = (duration: string, lang: LanguageCode): string => {

@@ -25,7 +25,8 @@ import { AIPriorityExplanationCard } from '../../components/issues/AIPriorityExp
 import { CorporationResponseCard } from '../../components/issues/CorporationResponseCard';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { ErrorState } from '../../components/common/ErrorState';
-import { getCategoryLabel } from '../../lib/i18n';
+import { getCategoryLabel, getAreaLabel } from '../../lib/i18n';
+import { useTranslatedText } from '../../hooks/useTranslatedText';
 
 export const IssueDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -38,6 +39,8 @@ export const IssueDetailsPage: React.FC = () => {
   const [aiExplanation, setAiExplanation] = useState<{ explanation?: string; key_factors_summary?: string[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const displayTitle = useTranslatedText(issue?.title, language);
+  const displayDescription = useTranslatedText(issue?.description, language);
 
   useEffect(() => {
     if (!id) return;
@@ -195,14 +198,14 @@ export const IssueDetailsPage: React.FC = () => {
 
         {/* Title */}
         <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--color-primary-800)', lineHeight: 1.3, marginBottom: '1rem' }}>
-          {issue.title}
+          {displayTitle}
         </h1>
 
         {/* Location & Reported Date */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap', fontSize: '0.85rem', color: 'var(--color-text-muted)', marginBottom: '1.5rem' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
             <MapPin size={16} color="var(--color-accent-600)" />
-            {issue.area} {issue.landmark ? `• Near ${issue.landmark}` : ''}
+            {getAreaLabel(issue.area, language)} {issue.landmark ? `• ${t.nearPrefix} ${issue.landmark}` : ''}
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
             <Clock size={16} />
@@ -212,7 +215,7 @@ export const IssueDetailsPage: React.FC = () => {
 
         {/* Full Description */}
         <p style={{ fontSize: '0.975rem', color: 'var(--color-text-primary)', lineHeight: 1.6, marginBottom: '1.5rem' }}>
-          {issue.description}
+          {displayDescription}
         </p>
 
         {/* Support CTA Bar */}

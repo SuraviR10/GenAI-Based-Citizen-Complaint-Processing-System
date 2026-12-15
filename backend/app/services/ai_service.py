@@ -600,6 +600,92 @@ class AIService:
             logger.error(f"Image observation error: {e}")
             return self._heuristic_image_observation(req)
 
+    @staticmethod
+    def _heuristic_translate(text: str, target_language: str) -> str:
+        """Offline/fallback civic term translator into Kannada or Hindi when Groq is unavailable."""
+        t_low = (target_language or "English").lower()
+        if not text or ("kannada" not in t_low and "hindi" not in t_low):
+            return text
+
+        replacements = (
+            [
+                (r"\bRoads & Footpaths\b", "ರಸ್ತೆಗಳು ಮತ್ತು ಪಾದಚಾರಿ ಮಾರ್ಗಗಳು"),
+                (r"\bWater & Sewage\b", "ನೀರು ಮತ್ತು ಒಳಚರಂಡಿ"),
+                (r"\bStreet Lighting\b", "ಬೀದಿದೀಪಗಳು"),
+                (r"\bGarbage & Sanitation\b", "ಕಸ ಮತ್ತು ನೈರ್ಮಲ್ಯ"),
+                (r"\bPublic Safety & Hazards\b", "ಸಾರ್ವಜನಿಕ ಸುರಕ್ಷತೆ ಮತ್ತು ಅಪಾಯಗಳು"),
+                (r"\bParks & Environment\b", "ಉದ್ಯಾನವನಗಳು ಮತ್ತು ಪರಿಸರ"),
+                (r"\bGokulam\b", "ಗೋಕುಲಂ"),
+                (r"\bKuvempunagar\b", "ಕುವೆಂಪುನಗರ"),
+                (r"\bVijayanagar\b", "ವಿಜಯನಗರ"),
+                (r"\bHebbal\b", "ಹೆಬ್ಬಾಳ್"),
+                (r"\bSaraswathipuram\b", "ಸರಸ್ವತಿಪುರಂ"),
+                (r"\bJayalakshmipuram\b", "ಜಯಲಕ್ಷ್ಮೀಪುರಂ"),
+                (r"\bMysuru\b|\bMysore\b", "ಮೈಸೂರು"),
+                (r"\bpotholes?\b", "ರಸ್ತೆ ಗುಂಡಿ"),
+                (r"\bcraters?\b", "ದೊಡ್ಡ ಗುಂಡಿ"),
+                (r"\bwater\b", "ನೀರು"),
+                (r"\bsewage\b", "ಒಳಚರಂಡಿ"),
+                (r"\bdrainage\b|\bdrinage\b|\bdrain\b", "ಚರಂಡಿ"),
+                (r"\bgarbage\b|\btrash\b|\bwaste\b", "ಕಸ"),
+                (r"\bstreetlights?\b|\blight\b", "ಬೀದಿದೀಪ"),
+                (r"\bpower cable\b|\bcable\b|\bwire\b", "ವಿದ್ಯುತ್ ತಂತಿ"),
+                (r"\broad\b|\bstreet\b", "ರಸ್ತೆ"),
+                (r"\bfootpath\b", "ಪಾದಚಾರಿ ಮಾರ್ಗ"),
+                (r"\boverflowing\b", "ತುಂಬಿ ಹರಿಯುತ್ತಿರುವ"),
+                (r"\bblocked\b", "ಕಟ್ಟಿಕೊಂಡಿದೆ"),
+                (r"\bdamaged\b|\bbroken\b", "ಹಾನಿಗೊಳಗಾಗಿದೆ"),
+                (r"\bdangerous\b|\bhazard\b", "ಅಪಾಯಕಾರಿ"),
+                (r"\bnear\b", "ಹತ್ತಿರ"),
+                (r"\bin\b", "ನಲ್ಲಿ"),
+                (r"\breported\b", "ವರದಿಯಾಗಿದೆ"),
+                (r"\bin_progress\b|\bin progress\b", "ಪ್ರಗತಿಯಲ್ಲಿದೆ"),
+                (r"\bcompleted\b|\bresolved\b", "ಪರಿಹರಿಸಲಾಗಿದೆ"),
+                (r"\bassigned\b", "ನಿಯೋಜಿಸಲಾಗಿದೆ"),
+            ]
+            if "kannada" in t_low
+            else [
+                (r"\bRoads & Footpaths\b", "सड़कें और फुटपाथ"),
+                (r"\bWater & Sewage\b", "जल और सीवेज"),
+                (r"\bStreet Lighting\b", "स्ट्रीट लाइटिंग"),
+                (r"\bGarbage & Sanitation\b", "कचरा और स्वच्छता"),
+                (r"\bPublic Safety & Hazards\b", "सार्वजनिक सुरक्षा और खतरे"),
+                (r"\bParks & Environment\b", "पार्क और पर्यावरण"),
+                (r"\bGokulam\b", "गोकुलम"),
+                (r"\bKuvempunagar\b", "कुवेम्पुनगर"),
+                (r"\bVijayanagar\b", "विजयनगर"),
+                (r"\bHebbal\b", "हेब्बाल"),
+                (r"\bSaraswathipuram\b", "सरस्वतीपुरम"),
+                (r"\bJayalakshmipuram\b", "जयलक्ष्मीपुरम"),
+                (r"\bMysuru\b|\bMysore\b", "मैसूर"),
+                (r"\bpotholes?\b", "गड्ढा"),
+                (r"\bcraters?\b", "बड़ा गड्ढा"),
+                (r"\bwater\b", "पानी"),
+                (r"\bsewage\b", "सीवेज"),
+                (r"\bdrainage\b|\bdrinage\b|\bdrain\b", "नाली"),
+                (r"\bgarbage\b|\btrash\b|\bwaste\b", "कचरा"),
+                (r"\bstreetlights?\b|\blight\b", "स्ट्रीटलाइट"),
+                (r"\bpower cable\b|\bcable\b|\bwire\b", "बिजली का तार"),
+                (r"\broad\b|\bstreet\b", "सड़क"),
+                (r"\bfootpath\b", "फुटपाथ"),
+                (r"\boverflowing\b", "उफनता हुआ"),
+                (r"\bblocked\b", "बंद"),
+                (r"\bdamaged\b|\bbroken\b", "क्षतिग्रस्त"),
+                (r"\bdangerous\b|\bhazard\b", "खतरनाक"),
+                (r"\bnear\b", "के पास"),
+                (r"\bin\b", "में"),
+                (r"\breported\b", "दर्ज"),
+                (r"\bin_progress\b|\bin progress\b", "प्रगति पर"),
+                (r"\bcompleted\b|\bresolved\b", "हल किया गया"),
+                (r"\bassigned\b", "नियुक्त"),
+            ]
+        )
+
+        out = text
+        for pattern, replacement in replacements:
+            out = re.sub(pattern, replacement, out, flags=re.IGNORECASE)
+        return out
+
     def translate_dynamic_content(self, req: TranslationRequest) -> TranslationResponse:
         """
         Translates dynamic AI explanations into English, Kannada, or Hindi.
@@ -614,7 +700,7 @@ class AIService:
 
         if not settings.is_groq_configured or not self.groq_client:
             return TranslationResponse(
-                translated_text=req.text,
+                translated_text=self._heuristic_translate(req.text, req.target_language),
                 source_language=req.source_language or "English",
                 target_language=req.target_language,
                 is_fallback=True
@@ -647,7 +733,7 @@ class AIService:
         except Exception as e:
             logger.error(f"Translation error: {e}")
             return TranslationResponse(
-                translated_text=req.text,
+                translated_text=self._heuristic_translate(req.text, req.target_language),
                 source_language="English",
                 target_language=req.target_language,
                 is_fallback=True

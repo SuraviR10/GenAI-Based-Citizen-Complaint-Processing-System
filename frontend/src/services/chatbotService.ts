@@ -4,6 +4,7 @@
  */
 
 import { api } from '../lib/api';
+import { getAreaLabel, getPriorityLabel, getStatusLabel, LanguageCode } from '../lib/i18n';
 
 export interface ChatAction {
   type: 'navigate' | 'action';
@@ -79,10 +80,15 @@ export class ChatbotApiService {
       const q = data.message.toLowerCase().trim();
       const convId = data.conversation_id || `conv_fallback_${Date.now()}`;
 
+      const langCode: LanguageCode = isKn ? 'Kannada' : isHi ? 'Hindi' : 'English';
+
       const formatFallbackIssue = (i: { title: string; area: string; priority_level: string; status: string }) => {
-        if (isKn) return `• ${i.title} (${i.area}) — ಆದ್ಯತೆ: ${i.priority_level.toUpperCase()}, ಸ್ಥಿತಿ: ${i.status}`;
-        if (isHi) return `• ${i.title} (${i.area}) — प्राथमिकता: ${i.priority_level.toUpperCase()}, स्थिति: ${i.status}`;
-        return `• ${i.title} (${i.area}) — Priority: ${i.priority_level.toUpperCase()}, Status: ${i.status}`;
+        const locArea = getAreaLabel(i.area, langCode);
+        const locPrio = getPriorityLabel(i.priority_level, langCode);
+        const locStatus = getStatusLabel(i.status, langCode);
+        if (isKn) return `• ${i.title} (${locArea}) — ${locPrio}, ಸ್ಥಿತಿ: ${locStatus}`;
+        if (isHi) return `• ${i.title} (${locArea}) — ${locPrio}, स्थिति: ${locStatus}`;
+        return `• ${i.title} (${locArea}) — ${locPrio}, Status: ${locStatus}`;
       };
 
       try {
@@ -163,17 +169,18 @@ export class ChatbotApiService {
         if (isAreaQuery) {
           const areaMatches = allIssues.filter(i => i.area?.toLowerCase().includes(targetArea.toLowerCase()) || targetArea.toLowerCase().includes((i.area || '').toLowerCase()));
           const listToShow = areaMatches.length > 0 ? areaMatches : allIssues;
+          const locTargetArea = getAreaLabel(targetArea, langCode);
           const header = areaMatches.length > 0
             ? (isKn
-                ? `${targetArea} (ಮೈಸೂರು) ಲೈವ್ ಸಮಸ್ಯೆಗಳು (${areaMatches.length}):`
+                ? `${locTargetArea} (ಮೈಸೂರು) ಲೈವ್ ಸಮಸ್ಯೆಗಳು (${areaMatches.length}):`
                 : isHi
-                ? `${targetArea} (मैसूर) की लाइव समस्याएं (${areaMatches.length}):`
-                : `Live Civic Issues in ${targetArea}, Mysuru (${areaMatches.length} reported):`)
+                ? `${locTargetArea} (मैसूर) की लाइव समस्याएं (${areaMatches.length}):`
+                : `Live Civic Issues in ${locTargetArea}, Mysuru (${areaMatches.length} reported):`)
             : (isKn
-                ? `${targetArea} ನಲ್ಲಿ ನೇರ ಸಮಸ್ಯೆಗಳಿಲ್ಲ. ಮೈಸೂರಿನ ಸಕ್ರಿಯ ಸಮಸ್ಯೆಗಳು (${allIssues.length}):`
+                ? `${locTargetArea} ನಲ್ಲಿ ನೇರ ಸಮಸ್ಯೆಗಳಿಲ್ಲ. ಮೈಸೂರಿನ ಸಕ್ರಿಯ ಸಮಸ್ಯೆಗಳು (${allIssues.length}):`
                 : isHi
-                ? `${targetArea} में कोई सीधा मामला नहीं मिला। मैसूर की सक्रिय समस्याएं (${allIssues.length}):`
-                : `No open issues matched ${targetArea} directly. Active issues across Mysuru (${allIssues.length}):`);
+                ? `${locTargetArea} में कोई सीधा मामला नहीं मिला। मैसूर की सक्रिय समस्याएं (${allIssues.length}):`
+                : `No open issues matched ${locTargetArea} directly. Active issues across Mysuru (${allIssues.length}):`);
           const msg = listToShow.length > 0
             ? `${header}\n\n` + listToShow.slice(0, 6).map(formatFallbackIssue).join('\n')
             : (isKn

@@ -6,7 +6,8 @@ import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { SupportButton } from './SupportButton';
 import { useLanguage } from '../../context/LanguageContext';
-import { getCategoryLabel } from '../../lib/i18n';
+import { useTranslatedText } from '../../hooks/useTranslatedText';
+import { getCategoryLabel, getAreaLabel } from '../../lib/i18n';
 
 export interface IssueCardProps {
   issue: CivicIssue;
@@ -14,6 +15,9 @@ export interface IssueCardProps {
 
 export const IssueCard: React.FC<IssueCardProps> = ({ issue }) => {
   const { language, t } = useLanguage();
+  const displayTitle = useTranslatedText(issue.title, language);
+  const displayDesc = useTranslatedText(issue.description, language);
+  const displayUpdate = useTranslatedText(issue.latest_update, language);
 
   return (
     <Card
@@ -62,15 +66,15 @@ export const IssueCard: React.FC<IssueCardProps> = ({ issue }) => {
               overflow: 'hidden'
             }}
           >
-            {issue.title}
+            {displayTitle}
           </h3>
         </Link>
 
         {/* Location */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.825rem', color: 'var(--color-text-muted)', marginBottom: '10px' }}>
           <MapPin size={15} color="var(--color-accent-600)" />
-          <span style={{ fontWeight: 600, color: 'var(--color-text-secondary)' }}>{issue.area}</span>
-          {issue.landmark && <span>• Near {issue.landmark}</span>}
+          <span style={{ fontWeight: 600, color: 'var(--color-text-secondary)' }}>{getAreaLabel(issue.area, language)}</span>
+          {issue.landmark && <span>• {t.nearPrefix} {issue.landmark}</span>}
         </div>
 
         {/* Description */}
@@ -86,7 +90,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({ issue }) => {
             overflow: 'hidden'
           }}
         >
-          {issue.description}
+          {displayDesc}
         </p>
       </div>
 
@@ -111,7 +115,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({ issue }) => {
           >
             <Clock size={13} />
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Latest: {issue.latest_update}
+              {t.latestPrefix} {displayUpdate}
             </span>
           </div>
         )}

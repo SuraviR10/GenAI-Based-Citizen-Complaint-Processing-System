@@ -14,6 +14,8 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { PriorityLevel, IssueStatus } from '../../lib/types';
+import { useLanguage } from '../../context/LanguageContext';
+import { getPriorityLabel, getStatusLabel } from '../../lib/i18n';
 
 export interface BadgeProps {
   type?: 'priority' | 'status' | 'category' | 'ai' | 'neutral';
@@ -36,6 +38,7 @@ export const Badge: React.FC<BadgeProps> = ({
   style,
   children
 }) => {
+  const { language, t } = useLanguage();
   // If children or variant are passed directly
   if (children || variant) {
     let variantClass = 'badge-neutral';
@@ -80,22 +83,22 @@ export const Badge: React.FC<BadgeProps> = ({
       case 'critical':
         badgeClass = 'badge-critical';
         Icon = Flame;
-        label = customLabel || 'Critical Priority';
+        label = customLabel || getPriorityLabel('critical', language);
         break;
       case 'high':
         badgeClass = 'badge-high';
         Icon = AlertTriangle;
-        label = customLabel || 'High Priority';
+        label = customLabel || getPriorityLabel('high', language);
         break;
       case 'medium':
         badgeClass = 'badge-medium';
         Icon = Clock;
-        label = customLabel || 'Medium Priority';
+        label = customLabel || getPriorityLabel('medium', language);
         break;
       case 'low':
         badgeClass = 'badge-low';
         Icon = CheckCircle2;
-        label = customLabel || 'Low Priority';
+        label = customLabel || getPriorityLabel('low', language);
         break;
       default:
         badgeClass = 'badge-neutral';
@@ -106,33 +109,38 @@ export const Badge: React.FC<BadgeProps> = ({
       case 'reported':
         badgeClass = 'badge-neutral';
         Icon = FileText;
-        label = customLabel || 'Reported';
+        label = customLabel || getStatusLabel('reported', language);
         break;
       case 'reviewed':
         badgeClass = 'badge-info';
         Icon = Clock;
-        label = customLabel || 'Corporation Reviewed';
+        label = customLabel || getStatusLabel('reviewed', language);
         break;
       case 'assigned':
         badgeClass = 'badge-medium';
         Icon = UserCheck;
-        label = customLabel || 'Worker Assigned';
+        label = customLabel || getStatusLabel('assigned', language);
+        break;
+      case 'inspection':
+        badgeClass = 'badge-info';
+        Icon = Clock;
+        label = customLabel || getStatusLabel('inspection', language);
         break;
       case 'in_progress':
         badgeClass = 'badge-high';
         Icon = Clock;
-        label = customLabel || 'Work in Progress';
+        label = customLabel || getStatusLabel('in_progress', language);
         break;
       case 'completed':
       case 'resolved':
         badgeClass = 'badge-low';
         Icon = CheckCircle2;
-        label = customLabel || 'Resolved';
+        label = customLabel || getStatusLabel('completed', language);
         break;
       case 'rejected':
         badgeClass = 'badge-critical';
         Icon = XCircle;
-        label = customLabel || 'Declined';
+        label = customLabel || getStatusLabel('rejected', language);
         break;
       default:
         badgeClass = 'badge-neutral';
@@ -141,7 +149,7 @@ export const Badge: React.FC<BadgeProps> = ({
   } else if (type === 'ai') {
     badgeClass = 'badge-info';
     Icon = Sparkles;
-    label = customLabel || 'AI-Assisted';
+    label = customLabel || t.aiAssistedBadge;
   }
 
   const paddingStyle = size === 'sm' ? { padding: '2px 8px', fontSize: '0.725rem' } : { padding: '4px 10px', fontSize: '0.775rem' };

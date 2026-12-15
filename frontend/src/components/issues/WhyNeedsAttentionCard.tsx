@@ -1,6 +1,7 @@
 import React from 'react';
-import { AlertTriangle, ThumbsUp, Users, Clock, ShieldAlert, Info } from 'lucide-react';
+import { ThumbsUp, Users, ShieldAlert, Info } from 'lucide-react';
 import { Card } from '../common/Card';
+import { useLanguage } from '../../context/LanguageContext';
 
 export interface WhyNeedsAttentionProps {
   safetyReported: boolean;
@@ -14,14 +15,15 @@ export const WhyNeedsAttentionCard: React.FC<WhyNeedsAttentionProps> = ({
   safetyReported,
   accidentsCount,
   supportCount,
-  complaintsCount,
-  priorityLevel
+  complaintsCount
 }) => {
+  const { t } = useLanguage();
+
   return (
     <Card style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--color-primary-800)' }}>
-          Why this issue needs attention
+          {t.whyNeedsAttentionTitle}
         </h3>
         <span
           style={{
@@ -33,7 +35,7 @@ export const WhyNeedsAttentionCard: React.FC<WhyNeedsAttentionProps> = ({
             borderRadius: '4px'
           }}
         >
-          Citizen-reported information
+          {t.citizenReportedInfo}
         </span>
       </div>
 
@@ -49,14 +51,14 @@ export const WhyNeedsAttentionCard: React.FC<WhyNeedsAttentionProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: safetyReported ? 'var(--color-critical)' : 'var(--color-text-secondary)', marginBottom: '4px' }}>
             <ShieldAlert size={16} />
-            <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>Safety Hazard</span>
+            <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>{t.safetyHazardLabel}</span>
           </div>
           <p style={{ fontSize: '0.9rem', fontWeight: 700, color: safetyReported ? '#991b1b' : 'var(--color-text-primary)' }}>
             {accidentsCount > 0
-              ? `${accidentsCount} citizen-reported collision(s)`
+              ? `${accidentsCount} ${t.collisionsReportedSuffix}`
               : safetyReported
-              ? 'Active hazard flagged'
-              : 'No collisions reported'}
+              ? t.activeHazardFlagged
+              : t.noCollisionsReported}
           </p>
         </div>
 
@@ -71,10 +73,10 @@ export const WhyNeedsAttentionCard: React.FC<WhyNeedsAttentionProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-accent-600)', marginBottom: '4px' }}>
             <ThumbsUp size={16} />
-            <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>Community Backing</span>
+            <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>{t.communityBackingLabel}</span>
           </div>
           <p style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-primary-800)' }}>
-            {supportCount} verified supporters
+            {supportCount} {t.verifiedSupportersSuffix}
           </p>
         </div>
 
@@ -89,17 +91,17 @@ export const WhyNeedsAttentionCard: React.FC<WhyNeedsAttentionProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#2563eb', marginBottom: '4px' }}>
             <Users size={16} />
-            <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>Citizen Complaints</span>
+            <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>{t.citizenComplaintsLabel}</span>
           </div>
           <p style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-primary-800)' }}>
-            {complaintsCount} combined citizen report(s)
+            {complaintsCount} {t.combinedReportsSuffix}
           </p>
         </div>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '12px' }}>
-        <Info size={13} />
-        <span>Priority scores are calculated based on safety impact, community support volume, and duration.</span>
+        <Info size={13} style={{ flexShrink: 0 }} />
+        <span>{t.whyAttentionFootnote}</span>
       </div>
     </Card>
   );

@@ -3,7 +3,7 @@ import { Search, SlidersHorizontal } from 'lucide-react';
 import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { useLanguage } from '../../context/LanguageContext';
-import { getCategoryLabel, getPriorityLabel, getStatusLabel } from '../../lib/i18n';
+import { getCategoryLabel, getPriorityLabel, getStatusLabel, getAreaLabel } from '../../lib/i18n';
 
 export interface IssueFilterBarProps {
   search: string;
@@ -44,6 +44,11 @@ export const IssueFilterBar: React.FC<IssueFilterBarProps> = ({
   const { language, t } = useLanguage();
 
   const [showMoreFilters, setShowMoreFilters] = useState(false);
+
+  const AREA_OPTIONS = [
+    { value: 'all', label: t.allAreasFilter },
+    ...MYSORE_AREAS.map((a) => ({ value: a, label: `${getAreaLabel(a, language)}, ${getAreaLabel('Mysuru', language)}` }))
+  ];
 
   const CATEGORY_OPTIONS = [
     { value: 'all', label: t.allCategoriesFilter },
@@ -120,7 +125,7 @@ export const IssueFilterBar: React.FC<IssueFilterBarProps> = ({
           }}
         >
           <SlidersHorizontal size={15} />
-          <span>{showMoreFilters ? 'Fewer Options' : 'More Filters'}</span>
+          <span>{showMoreFilters ? t.fewerOptions : t.moreFilters}</span>
         </button>
       </div>
 
